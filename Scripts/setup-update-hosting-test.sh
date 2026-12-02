@@ -15,7 +15,7 @@ set -euo pipefail
 [[ -z "${APPLE_CERTIFICATE_PASSWORD+x}" ]] || { echo 'unrelated release secret was exported to Wrangler' >&2; exit 92; }
 printf '%s\0' "$@" >>"$CALL_LOG"
 case "$*" in
-  "--version") echo "${FAKE_VERSION:-4.112.0}" ;;
+  "--version") echo "${FAKE_VERSION:-4.170.0}" ;;
   "whoami --json" )
     [[ "${SCENARIO:-}" != unauthorized ]] || { echo denied >&2; exit 23; }
     [[ "${SCENARIO:-}" != account-mismatch ]] || { echo '{"accounts":[{"id":"cccccccccccccccccccccccccccccccc"}]}'; exit 0; }

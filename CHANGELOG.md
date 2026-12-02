@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Security
+
+- Preserve command text during CLI approval review and bind suggested approvals to the reviewed fingerprint.
+- Keep recipe editor files private and resolve runtime executables from trusted paths.
+- Enforce the configured transport policy during version checks, and bound input size and processing time.
+- Verify signed CLI checksums before installation and require Sparkle verification before extracting future Mac updates.
+- Isolate release credentials, protect version tags and run pull request version checks with read-only permissions.
+- Update terminal UI and release tooling dependencies for published security advisories.
+
 ## 0.6.37 - 2026-12-02
 
 ### Added
