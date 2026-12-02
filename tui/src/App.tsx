@@ -23,7 +23,7 @@ type MenuAction =
   | 'check-now'
   | 'run-updates'
   | 'config-path'
-  | 'view-logs'
+  | 'view-history'
   | 'quit';
 type PromptTemplate = {
   id: string;
@@ -58,7 +58,7 @@ const MENU_ITEMS: Array<{label: string; action: MenuAction}> = [
   {label: 'Check Now', action: 'check-now'},
   {label: 'Run Updates', action: 'run-updates'},
   {label: 'Config Path', action: 'config-path'},
-  {label: 'View Logs', action: 'view-logs'},
+  {label: 'View History', action: 'view-history'},
   {label: 'Quit', action: 'quit'},
   {label: 'Prompts', action: 'open-prompts'}
 ];
@@ -340,7 +340,7 @@ export function App({client: providedClient}: AppProps) {
         setScreen('config-path');
         setError(undefined);
         return;
-      case 'view-logs':
+      case 'view-history':
         await loadHistory(client);
         return;
       case 'open-prompts':
@@ -929,7 +929,7 @@ const PROMPT_TEMPLATES: PromptTemplate[] = [
         'Use schema_version: 1 and keep all command fields explicit and no secrets.',
         'Use id, name, and source.ref set to the tool name.',
         `After receiving the JSON, I will run:`,
-        `  updatebar validate --from /tmp/${safeName}.json --json --explain`,
+        `  updatebar validate /tmp/${safeName}.json --json --explain`,
         `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
         `  updatebar add --from /tmp/${safeName}.json --json`
       ];
@@ -948,7 +948,7 @@ const PROMPT_TEMPLATES: PromptTemplate[] = [
         'Use schema_version: 1 and include check/latest/update commands for Homebrew.',
         'Use id, name, and source.ref set to the tool name.',
         `After receiving the JSON, I will run:`,
-        `  updatebar validate --from /tmp/${safeName}.json --json --explain`,
+        `  updatebar validate /tmp/${safeName}.json --json --explain`,
         `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
         `  updatebar add --from /tmp/${safeName}.json --json`
       ];
@@ -967,7 +967,7 @@ const PROMPT_TEMPLATES: PromptTemplate[] = [
         'Use schema_version: 1 and include commands/flow for GitHub release checks.',
         'Use id, name, and source.ref set to the tool name.',
         `After receiving the JSON, I will run:`,
-        `  updatebar validate --from /tmp/${safeName}.json --json --explain`,
+        `  updatebar validate /tmp/${safeName}.json --json --explain`,
         `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
         `  updatebar add --from /tmp/${safeName}.json --json`
       ];
