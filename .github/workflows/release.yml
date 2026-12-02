@@ -141,11 +141,21 @@ jobs:
             exit 64
           fi
 
+      - name: Import Swiftly signing key
+        if: runner.os == 'Linux'
+        run: gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys E813C892820A6FA13755B268F167DF1ACF9CE069
+
       - name: Setup Swift on Linux
         if: runner.os == 'Linux'
-        uses: swift-actions/setup-swift@7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a
+        uses: swift-actions/setup-swift@364295d9c23900ce04d4e5cc708387921b4e50f9 # v3.0.0-beta.1
         with:
-          swift-version: "6.0"
+          swift-version: "6.0.3"
+          skip-verify-signature: "false"
+
+      - name: Verify Linux Swift compiler
+        if: runner.os == 'Linux'
+        shell: bash
+        run: swift --version | sed -n '1p' | grep -Ex 'Swift version 6[.]0[.]3 \(swift-6[.]0[.]3-RELEASE\)'
 
       - name: Install Linux link dependencies
         if: runner.os == 'Linux'

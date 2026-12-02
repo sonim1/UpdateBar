@@ -8,6 +8,7 @@
 
 - Update the terminal UI to Ink 8 and React 19.3.
 - Update the GitHub Actions used for Node setup, build artifacts, and Homebrew tap authentication.
+- Verify the Swiftly signature and the Swift 6.0.3 compiler used for Linux release builds.
 
 ## 0.6.38 - 2026-12-02
 

@@ -106,13 +106,23 @@ def validate(workflow)
   }, "verification matrix must pin both runners")
   assert(verify["runs-on"] == "${{ matrix.os }}" && verify["permissions"] == { "contents" => "read" }, "matrix verification must be pinned and read-only")
   assert(!verify.key?("environment") && !verify.to_s.include?("secrets."), "matrix verification must not receive release secrets")
-  expected_verify = ["Checkout verified release commit", "Verify release commit", "Setup Swift on Linux",
-    "Install Linux link dependencies", "Run Swift tests", "Build CLI archive", "Smoke-test CLI archive",
-    "Verify checksums", "Write artifact provenance marker", "Upload CLI artifact"]
+  expected_verify = ["Checkout verified release commit", "Verify release commit", "Import Swiftly signing key",
+    "Setup Swift on Linux", "Verify Linux Swift compiler", "Install Linux link dependencies", "Run Swift tests",
+    "Build CLI archive", "Smoke-test CLI archive", "Verify checksums", "Write artifact provenance marker", "Upload CLI artifact"]
   assert(verify.fetch("steps").map { |step| step["name"] } == expected_verify, "matrix verification steps must be exact and ordered")
   assert_commit_checkout(verify, commit_output, "verify", 0)
   assert_commit_check(verify, commit_output, "verify")
   verify_steps = step_map(verify)
+  signing_key = verify_steps.fetch("Import Swiftly signing key")
+  assert(signing_key["if"] == "runner.os == 'Linux'" &&
+    signing_key["run"] == "gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys E813C892820A6FA13755B268F167DF1ACF9CE069",
+    "Linux must import the official Swiftly signing fingerprint before setup")
+  setup_swift = verify_steps.fetch("Setup Swift on Linux")
+  assert(setup_swift["if"] == "runner.os == 'Linux'" &&
+    setup_swift["uses"] == "swift-actions/setup-swift@364295d9c23900ce04d4e5cc708387921b4e50f9" &&
+    setup_swift["with"] == { "swift-version" => "6.0.3", "skip-verify-signature" => "false" },
+    "Linux must install the exact Swift compiler with signature verification")
+  assert(verify_steps.fetch("Verify Linux Swift compiler")["if"] == "runner.os == 'Linux'", "Linux compiler verification must run on Linux")
   marker = verify_steps.fetch("Write artifact provenance marker")
   assert(marker["env"] == { "VERIFIED_RELEASE_COMMIT" => commit_output, "ARTIFACT_LABEL" => "${{ matrix.artifact }}" }, "marker must bind singleton provenance to its matrix artifact")
   marker_run = marker.fetch("run")
@@ -226,6 +236,12 @@ end
 validate(workflow)
 
 mutations = {}
+mutations["short Swiftly signing key ID"] = copy(workflow).tap do |w|
+  step_map(w["jobs"]["verify"]).fetch("Import Swiftly signing key")["run"].sub!("E813C892820A6FA13755B268", "")
+end
+mutations["Swiftly signature check disabled"] = copy(workflow).tap do |w|
+  step_map(w["jobs"]["verify"]).fetch("Setup Swift on Linux")["with"]["skip-verify-signature"] = "true"
+end
 mutations["release queue is removed"] = copy(workflow).tap { |w| w["concurrency"].delete("queue") }
 mutations["release queue replaces pending tags"] = copy(workflow).tap { |w| w["concurrency"]["queue"] = "single" }
 mutations["singleton becomes matrix"] = copy(workflow).tap { |w| w["jobs"]["provenance"]["strategy"] = { "matrix" => { "os" => ["ubuntu-24.04"] } } }
@@ -279,6 +295,23 @@ RUBY
 FIXTURE="$(mktemp -d "${TMPDIR:-/tmp}/updatebar-workflow-contract.XXXXXX")"
 cleanup_fixture() { rm -rf "$FIXTURE"; }
 trap cleanup_fixture EXIT
+
+COMPILER_RUN="$(extract_run verify "Verify Linux Swift compiler")"
+mkdir "$FIXTURE/bin"
+cat > "$FIXTURE/bin/swift" <<'SH'
+#!/bin/sh
+[ "$1" = "--version" ] && printf '%s\n' "$SWIFT_BANNER"
+SH
+chmod +x "$FIXTURE/bin/swift"
+release_banner='Swift version 6.0.3 (swift-6.0.3-RELEASE)'
+PATH="$FIXTURE/bin:$PATH" SWIFT_BANNER="$release_banner" bash -euo pipefail -c "$COMPILER_RUN" >/dev/null
+for wrong_banner in "Swift version 6.0.30 (swift-6.0.30-RELEASE)" "$release_banner-dev" \
+  "$(printf 'Swift version 6.2\n%s' "$release_banner")"; do
+  if PATH="$FIXTURE/bin:$PATH" SWIFT_BANNER="$wrong_banner" bash -euo pipefail -c "$COMPILER_RUN" >/dev/null; then
+    echo "Linux compiler verification accepted an unexpected Swift version" >&2
+    exit 1
+  fi
+done
 
 PROVENANCE_RUN="$(extract_run provenance "Validate release provenance")"
 git init --bare "$FIXTURE/origin.git" >/dev/null
