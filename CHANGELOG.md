@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Fixed
+
+- Preserve concurrent configuration changes and reject overflowing cache durations
+  with the normal configuration error response instead of crashing.
+- Recheck exact command approval and recipe eligibility immediately before checks
+  start, and prevent stale results from restoring removed or replaced recipes.
+- Keep independent checks responsive while another command is running, and retain
+  concurrent state changes when saving results.
+- Show honest empty-inventory and last-check states, expose Scan & Add directly
+  in the empty menu, and explain invalid settings before saving.
+- Correct generated TUI recipe validation commands and label stored history clearly.
+
+### Changed
+
+- Save only edited settings under one configuration transaction and disable
+  unchanged or invalid saves.
+- Coalesce file-triggered refreshes during active work and reuse loaded status and
+  history when refreshing a visible Dashboard.
+- Clarify Apple Silicon app requirements, default daily checks, and CLI installation
+  paths on the website.
+
 ## 0.6.36 - 2026-11-13
 
 ### Added
