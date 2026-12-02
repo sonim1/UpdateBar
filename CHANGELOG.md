@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.39 - 2026-12-02
+
 ### Changed
 
 - Update the terminal UI to Ink 8 and React 19.3.
