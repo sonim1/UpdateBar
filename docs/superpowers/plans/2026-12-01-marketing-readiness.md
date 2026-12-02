@@ -45,7 +45,7 @@ Ownership: `MenuBarStatusFormatter.swift`, `MenuBarMenuModel.swift`, `SettingsVi
 - [x] Add controller/view-model tests for unchanged, invalid and valid pending settings. Unchanged saves perform no I/O or refresh callback; invalid cache durations show an inline explanation and disable Save; valid edits call the config transaction API.
 - [x] Keep compact-window Save/Reload visibility, keyboard access, sidebar unsaved-edit behavior and explicit Settings-menu reload semantics.
 - [x] Restore standard Edit menu responder actions after packaged UI evidence reproduced Command-A appending input instead of selecting the existing value. Keep the failing packaged scenario and assert the exact replacement text.
-- [ ] Verify actual production controllers in an isolated native QA host, and require the packaged app UI suite in macOS CI.
+- [x] Verify actual production controllers in an isolated native QA host, and require the packaged app UI suite in macOS CI.
 
 ## Task 4: Native refresh work
 
@@ -68,14 +68,14 @@ Ownership: `tui/src/App.tsx`, its direct tests, the three landing HTML pages, re
 
 ## Task 6: Review and deployment
 
-- [ ] Inspect each worker diff and regression evidence; keep changes restricted to accepted findings and remove only newly orphaned code.
-- [ ] Run `Scripts/quality-gate.sh` without skips, actual CLI workflows in disposable profiles, native UI checks and website checks. Record exact evidence paths and the tested commit.
-- [ ] Obtain one independent final gate review covering all changes and fresh QA artifacts; fix concrete blockers and recheck affected cases.
-- [ ] Prepare `CHANGELOG.md` and a new version through the repository's version/release workflow. The failed immutable `v0.6.36` tag is retained; do not move tags.
-- [ ] Push the reviewed branch, create a PR, wait for required macOS/Linux/TUI checks, then merge through the established workflow. User explicitly authorized final deployment.
-- [ ] Verify published signed/notarized assets, checksums, Sparkle feed, Homebrew metadata and live website source revision. Record published asset SHAs per `docs/release.md`.
+- [x] Inspect each worker diff and regression evidence; keep changes restricted to accepted findings and remove only newly orphaned code.
+- [x] Run `Scripts/quality-gate.sh` without skips, actual CLI workflows in disposable profiles, native UI checks and website checks. Record exact evidence paths and the tested commit.
+- [x] Obtain one independent final gate review covering all changes and fresh QA artifacts; fix concrete blockers and recheck affected cases.
+- [x] Prepare `CHANGELOG.md` and a new version through the repository's version/release workflow. The failed immutable `v0.6.36` tag is retained; do not move tags.
+- [x] Push the reviewed branch, create a PR, wait for required macOS/Linux/TUI checks, then merge through the established workflow. User explicitly authorized final deployment.
+- [x] Verify published signed/notarized assets, checksums, Sparkle feed, Homebrew metadata and live website source revision. Record published asset SHAs per `docs/release.md`.
 
-The prior v0.6.36 package job failed at Apple credential validation with HTTP 403 because a required agreement was missing/expired. The account owner was asked to check the current agreement. Legal acceptance is not performed by the agent. A failed or blocked publication is never reported as deployed.
+The prior v0.6.36 package job failed at Apple credential validation with HTTP 403 because a required agreement was missing/expired. The account owner was asked to check the current agreement. Legal acceptance is not performed by the agent. The owner accepted the agreement. The v0.6.37 release subsequently passed Apple credential validation, notarization, stapling and Gatekeeper assessment; published checksums and distribution checks are recorded in `docs/releases/0.6.37-verification.md`.
 
 ## Excluded from this pass
 
