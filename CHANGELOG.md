@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Ship daily maintenance at a chosen local time, with a check-only default at
+  09:00, optional updates of approved items, and an Off setting.
+
 ### Fixed
 
 - Preserve concurrent configuration changes and reject overflowing cache durations

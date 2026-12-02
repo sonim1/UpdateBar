@@ -20,50 +20,50 @@ Three approaches were considered: bug fixes only; a wholesale redesign; or a bou
 
 Ownership: `ConfigStore.swift`, `Duration.swift`, `AppPaths.swift` if needed, `CLIConfigCommand.swift`, menu service config methods, and their direct tests.
 
-- [ ] Add failing tests proving distinct config mutations survive one transaction boundary and overflowing `m`, `h`, and `d` inputs throw `ConfigError.invalidValue`.
-- [ ] Add a config file lock and a read/mutate/save API. CLI setters and native partial edits must mutate the latest persisted config under that lock. Default creation must not overwrite a concurrent setter.
-- [ ] Expose `MenuBarServicing.updateConfig(_ changes: [String: String]) throws -> Config`; direct Core uses the transaction and the CLI adapter writes only requested keys after validating the complete change set. Keep aggregate CLI JSON unchanged.
-- [ ] Replace unchecked parsed-unit multiplication with `multipliedReportingOverflow` and return the existing error type on overflow.
-- [ ] Verify real isolated CLI concurrent setters and JSON invalid-input behavior, plus relevant Core/CLI/menu service tests.
+- [x] Add failing tests proving distinct config mutations survive one transaction boundary and overflowing `m`, `h`, and `d` inputs throw `ConfigError.invalidValue`.
+- [x] Add a config file lock and a read/mutate/save API. CLI setters and native partial edits must mutate the latest persisted config under that lock. Default creation must not overwrite a concurrent setter.
+- [x] Expose `MenuBarServicing.updateConfig(_ changes: [String: String]) throws -> Config`; direct Core uses the transaction and the CLI adapter writes only requested keys after validating the complete change set. Keep aggregate CLI JSON unchanged.
+- [x] Replace unchecked parsed-unit multiplication with `multipliedReportingOverflow` and return the existing error type on overflow.
+- [x] Verify real isolated CLI concurrent setters and JSON invalid-input behavior, plus relevant Core/CLI/menu service tests.
 
 ## Task 2: Check command identity and responsive state persistence
 
 Ownership: `RegistryService.swift`, its direct tests and existing command preparation interfaces where strictly needed.
 
-- [ ] Write deterministic failing tests: block recipe A, revoke/edit/disable/remove recipe B, then prove B's stale command cannot launch. Check `latest.cmd` separately after current-version work.
-- [ ] Enforce the existing approved command identity at launch, using the same prepared-start boundary already used by updates. Hold `manifest.lock` only across final identity verification and process start, never across waiting for process output.
-- [ ] Write a failing concurrency test proving an unrelated state operation can finish while a provider is blocked.
-- [ ] Move external work outside `state.lock`; reload and merge completed results under short state transactions. Preserve unrelated newer results and prevent removed/replaced recipes from being recreated by stale work.
-- [ ] Exercise real CLI revocation and slow/independent checks with synthetic recipes in isolated homes. Retain output contracts, exit codes, cancellation and error redaction.
+- [x] Write deterministic failing tests: block recipe A, revoke/edit/disable/remove recipe B, then prove B's stale command cannot launch. Check `latest.cmd` separately after current-version work.
+- [x] Enforce the existing approved command identity at launch, using the same prepared-start boundary already used by updates. Hold `manifest.lock` only across final identity verification and process start, never across waiting for process output.
+- [x] Write a failing concurrency test proving an unrelated state operation can finish while a provider is blocked.
+- [x] Move external work outside `state.lock`; reload and merge completed results under short state transactions. Preserve unrelated newer results and prevent removed/replaced recipes from being recreated by stale work.
+- [x] Exercise real CLI revocation and slow/independent checks with synthetic recipes in isolated homes. Retain output contracts, exit codes, cancellation and error redaction.
 
 ## Task 3: Native first use and settings feedback
 
 Ownership: `MenuBarStatusFormatter.swift`, `MenuBarMenuModel.swift`, `SettingsView.swift`, `SettingsViewController.swift`, direct tests and packaged app scenarios.
 
-- [ ] Assert an empty snapshot reads `No tracked items`, not `Up to date`, and exposes the existing `Scan & Add` action directly without duplicating it in More.
-- [ ] Change the existing summary/menu builder only for the empty state, preserving busy-state restrictions and established menu identifiers.
-- [ ] Add controller/view-model tests for unchanged, invalid and valid pending settings. Unchanged saves perform no I/O or refresh callback; invalid cache durations show an inline explanation and disable Save; valid edits call the config transaction API.
-- [ ] Keep compact-window Save/Reload visibility, keyboard access, sidebar unsaved-edit behavior and explicit Settings-menu reload semantics.
+- [x] Assert an empty snapshot reads `No tracked items`, not `Up to date`, and exposes the existing `Scan & Add` action directly without duplicating it in More.
+- [x] Change the existing summary/menu builder only for the empty state, preserving busy-state restrictions and established menu identifiers.
+- [x] Add controller/view-model tests for unchanged, invalid and valid pending settings. Unchanged saves perform no I/O or refresh callback; invalid cache durations show an inline explanation and disable Save; valid edits call the config transaction API.
+- [x] Keep compact-window Save/Reload visibility, keyboard access, sidebar unsaved-edit behavior and explicit Settings-menu reload semantics.
 - [ ] Verify actual production controllers in an isolated native QA host, and require the packaged app UI suite in macOS CI.
 
 ## Task 4: Native refresh work
 
 Ownership: `UpdateBarMenuBarApp.swift`, `DashboardPanelController.swift`, refresh policy/state-monitor models if needed, and their direct tests.
 
-- [ ] Add failing tests/counting-service evidence for coalescing file changes during an active action and reusing one refresh snapshot/history read for a visible Dashboard.
-- [ ] Retain live progress event rendering and the authoritative refresh on every success/cancellation/failure completion. Do not hide external approval changes indefinitely or suppress the final state.
-- [ ] Apply already loaded snapshot/events to Overview, Logs and registered Scan state; keep standalone reloads for opening the Dashboard.
-- [ ] Record the before/after service call counts. Wall-time speed claims require a matched benchmark; do not infer them from unit-test duration.
+- [x] Add failing tests/counting-service evidence for coalescing file changes during an active action and reusing one refresh snapshot/history read for a visible Dashboard.
+- [x] Retain live progress event rendering and the authoritative refresh on every success/cancellation/failure completion. Do not hide external approval changes indefinitely or suppress the final state.
+- [x] Apply already loaded snapshot/events to Overview, Logs and registered Scan state; keep standalone reloads for opening the Dashboard.
+- [x] Record the before/after service call counts. Wall-time speed claims require a matched benchmark; do not infer them from unit-test duration.
 
 ## Task 5: TUI prompts and installation journey
 
 Ownership: `tui/src/App.tsx`, its direct tests, the three landing HTML pages, relevant landing test twin, and install documentation when necessary.
 
-- [ ] Reproduce all three invalid generated `validate --from` commands; fix them to the documented positional-file syntax and check a real generated command against a valid temporary recipe.
-- [ ] Rename the TUI history entry to match the existing Stored history screen; do not add a log viewer.
-- [ ] Make Apple Silicon eligibility visible beside the macOS install actions, route CLI installation links to instructions rather than formula source, and add an install entry point to the CLI audience page.
-- [ ] Reuse existing layout/typography and preserve reduced motion, keyboard focus, image loading and all trust caveats.
-- [ ] Verify all landing routes at 390 and 1440 px with screenshots, no horizontal overflow/broken images, keyboard navigation, disclosure and installation controls.
+- [x] Reproduce all three invalid generated `validate --from` commands; fix them to the documented positional-file syntax and check a real generated command against a valid temporary recipe.
+- [x] Rename the TUI history entry to match the existing Stored history screen; do not add a log viewer.
+- [x] Make Apple Silicon eligibility visible beside the macOS install actions, route CLI installation links to instructions rather than formula source, and add an install entry point to the CLI audience page.
+- [x] Reuse existing layout/typography and preserve reduced motion, keyboard focus, image loading and all trust caveats.
+- [x] Verify all landing routes at 390 and 1440 px with screenshots, no horizontal overflow/broken images, keyboard navigation, disclosure and installation controls.
 
 ## Task 6: Review and deployment
 
