@@ -8,7 +8,6 @@
         private let service: any MenuBarServicing
         let model: SettingsViewModel
         private let onSaved: () -> Void
-        private var loadedConfig: Config?
 
         init(
             service: any MenuBarServicing,
@@ -54,7 +53,7 @@
 
         override func viewWillAppear() {
             super.viewWillAppear()
-            guard pendingChanges.isEmpty else { return }
+            guard model.pendingChanges.isEmpty else { return }
             reload()
         }
 
@@ -78,19 +77,13 @@
         }
 
         private func save() {
-            guard !model.isRunning, loadedConfig != nil else { return }
-            let changes = pendingChanges
+            guard model.canSave else { return }
+            let changes = model.pendingChanges
             model.isRunning = true
             model.status = "Saving..."
             DispatchQueue.global(qos: .userInitiated).async { [service] in
                 do {
-                    var config = try service.loadConfig()
-                    for (key, value) in changes {
-                        try config.set(key, value: value)
-                    }
-                    if !changes.isEmpty {
-                        try service.saveConfig(config)
-                    }
+                    let config = try service.updateConfig(changes)
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
                         apply(config)
@@ -104,28 +97,8 @@
             }
         }
 
-        private var pendingChanges: [(String, String)] {
-            guard let loadedConfig else { return [] }
-            return [
-                (
-                    "refresh.interval",
-                    model.refreshInterval.trimmingCharacters(in: .whitespacesAndNewlines)
-                ),
-                ("security.require_https_source", String(model.requireHTTPS)),
-                ("update.max_concurrent", String(model.maxConcurrent)),
-                ("schedule.mode", model.scheduleMode.rawValue),
-                ("schedule.time", scheduleTimeValue),
-            ].filter { loadedConfig.get($0.0) != $0.1 }
-        }
-
-        private var scheduleTimeValue: String {
-            let parts = SettingsViewModel.timePickerCalendar.dateComponents(
-                [.hour, .minute], from: model.scheduleTime)
-            return String(format: "%02d:%02d", parts.hour ?? 9, parts.minute ?? 0)
-        }
-
         private func apply(_ config: Config) {
-            loadedConfig = config
+            model.loadedConfig = config
             model.refreshInterval = config.refresh.interval.description
             model.requireHTTPS = config.security.requireHTTPSSource
             model.maxConcurrent = config.update.maxConcurrent

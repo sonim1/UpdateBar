@@ -1,8 +1,68 @@
 import Foundation
-import UpdateBarCore
 import XCTest
 
+@testable import UpdateBarCore
+
 final class ConfigCommandTests: XCTestCase {
+    func testConcurrentSettersWaitForConfigTransactionAndPreserveBothKeys() throws {
+        let home = try makeTemporaryHome(prefix: "updatebar-cli-config-lock-tests")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let binary =
+            ProcessInfo.processInfo.environment["UPDATEBAR_TEST_BIN"]
+            ?? FileManager.default.currentDirectoryPath + "/.build/debug/updatebar"
+        let finished = DispatchGroup()
+        var processes: [Process] = []
+        defer { for process in processes where process.isRunning { process.terminate() } }
+
+        try FileLock(url: home.appendingPathComponent("config.lock")).withExclusiveLock {
+            for (key, value) in [("refresh.interval", "30m"), ("schedule.time", "23:45")] {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: binary)
+                process.arguments = ["config", "set", key, value, "--json"]
+                var environment = ProcessInfo.processInfo.environment
+                environment["UPDATEBAR_HOME"] = home.path
+                environment["HOME"] = home.path
+                process.environment = environment
+                process.standardOutput = Pipe()
+                process.standardError = Pipe()
+                finished.enter()
+                process.terminationHandler = { _ in finished.leave() }
+                try process.run()
+                processes.append(process)
+            }
+            XCTAssertEqual(finished.wait(timeout: .now() + 0.3), .timedOut)
+            XCTAssertFalse(
+                FileManager.default.fileExists(
+                    atPath: home.appendingPathComponent("config.toml").path))
+        }
+
+        guard finished.wait(timeout: .now() + 5) == .success else {
+            return XCTFail("Config setters did not finish after releasing the transaction lock")
+        }
+        XCTAssertTrue(processes.allSatisfy { $0.terminationStatus == 0 })
+        let config = try ConfigStore(paths: AppPaths(homeDirectory: home)).loadExistingOrDefault()
+        XCTAssertEqual(config.get("refresh.interval"), "30m")
+        XCTAssertEqual(config.get("schedule.time"), "23:45")
+    }
+
+    func testOverflowingIntervalsReturnConfigurationJSONError() throws {
+        let home = try makeTemporaryHome(prefix: "updatebar-cli-duration-overflow-tests")
+        defer { try? FileManager.default.removeItem(at: home) }
+        for unit in ["m", "h", "d"] {
+            let value = "\(Int.max)\(unit)"
+            let result = try CLIProcess.run(
+                ["config", "set", "refresh.interval", value, "--json"], home: home)
+            XCTAssertEqual(result.exitCode, 1)
+            XCTAssertEqual(result.stderr, "")
+            let payload = try JSONDecoder().decode(
+                ErrorEnvelope.self, from: Data(result.stdout.utf8))
+            XCTAssertEqual(payload.code, "config_error")
+            XCTAssertTrue(payload.errors.contains("refresh.interval: invalid value \(value)"))
+        }
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: home.appendingPathComponent("config.toml").path))
+    }
+
     func testConfigJSONPreservesLegacyPayloadShapeWhenScheduleIsPersisted() throws {
         let home = try makeTemporaryHome(prefix: "updatebar-cli-config-tests")
         var config = Config.default

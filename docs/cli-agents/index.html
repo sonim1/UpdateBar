@@ -103,27 +103,28 @@
           <div class="hero-actions">
             <a class="button button--primary" href="https://github.com/sonim1/UpdateBar/blob/main/llms.txt">Open the agent guide</a>
             <a class="button button--secondary" href="#workflow">See the workflow</a>
+            <a class="button button--secondary" href="https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only">Install the CLI</a>
           </div>
         </div>
 
-        <div class="command-sheet" aria-label="Safe agent command workflow">
+        <div class="command-sheet" role="group" aria-label="Safe agent command workflow">
           <div class="command-block">
             <h2>Start with the guide</h2>
-            <div class="command-row"><code>updatebar guide agent</code></div>
+            <div class="command-row" tabindex="0"><code>updatebar guide agent</code></div>
           </div>
           <div class="command-block">
             <h3>Author</h3>
-            <div class="command-row"><code>updatebar template recipe --kind npm --id my-tool --source my-tool &gt; recipe.json</code></div>
+            <div class="command-row" tabindex="0"><code>updatebar template recipe --kind npm --id my-tool --source my-tool &gt; recipe.json</code></div>
           </div>
           <div class="command-block">
             <h3>Validate and preview</h3>
-            <div class="command-row"><code>updatebar validate recipe.json --json --explain</code></div>
-            <div class="command-row command-row--stacked"><code>updatebar add --from recipe.json --dry-run --json</code></div>
+            <div class="command-row" tabindex="0"><code>updatebar validate recipe.json --json --explain</code></div>
+            <div class="command-row command-row--stacked" tabindex="0"><code>updatebar add --from recipe.json --dry-run --json</code></div>
           </div>
           <div class="command-block">
             <h3>Import and review</h3>
-            <div class="command-row"><code>updatebar add --from recipe.json --json</code></div>
-            <div class="command-row command-row--stacked"><code>updatebar approvals my-tool --json</code></div>
+            <div class="command-row" tabindex="0"><code>updatebar add --from recipe.json --json</code></div>
+            <div class="command-row command-row--stacked" tabindex="0"><code>updatebar approvals my-tool --json</code></div>
           </div>
         </div>
       </section>

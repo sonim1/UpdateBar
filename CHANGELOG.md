@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## 0.6.37 - 2026-12-02
+
+### Added
+
+- Ship daily maintenance at a chosen local time, with a check-only default at
+  09:00, optional updates of approved items, and an Off setting.
+
+### Fixed
+
+- Preserve concurrent configuration changes and reject overflowing cache durations
+  with the normal configuration error response instead of crashing.
+- Recheck exact command approval and recipe eligibility immediately before checks
+  start, and prevent stale results from restoring removed or replaced recipes.
+- Keep independent checks responsive while another command is running, and retain
+  concurrent state changes when saving results.
+- Show honest empty-inventory and last-check states, expose Scan & Add directly
+  in the empty menu, and explain invalid settings before saving.
+- Restore standard text editing shortcuts in native input fields, including
+  Select All, Cut, Copy, and Paste.
+- Correct generated TUI recipe validation commands and label stored history clearly.
+
+### Changed
+
+- Save only edited settings under one configuration transaction and disable
+  unchanged or invalid saves.
+- Coalesce file-triggered refreshes during active work and reuse loaded status and
+  history when refreshing a visible Dashboard.
+- Clarify Apple Silicon app requirements, default daily checks, and CLI installation
+  paths on the website.
+
 ## 0.6.36 - 2026-11-13
 
 ### Added

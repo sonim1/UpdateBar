@@ -50,11 +50,13 @@ public struct DashboardModel: Sendable {
         let successfulUpdates = events.filter {
             $0.event == .updateFinished && $0.outcome == "updated"
         }
+        let recordedChecks =
+            snapshot.items.compactMap(\.lastChecked)
+            + events.filter { $0.event == .checkFinished }.map(\.at)
         return DashboardSummary(
             pendingUpdates: snapshot.summary.outdated,
             approvalsWaiting: snapshot.summary.untrusted,
-            lastChecked: snapshot.items.compactMap(\.lastChecked).max()
-                ?? snapshot.generatedAt,
+            lastChecked: recordedChecks.max(),
             lastUpdated: successfulUpdates.map(\.at).max(),
             updatesPerDay: buckets(for: successfulUpdates, now: now, days: days)
         )

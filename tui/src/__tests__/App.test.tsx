@@ -253,7 +253,11 @@ describe('App', () => {
     expect(view.lastFrame()).toContain('Tool name:');
   });
 
-  it('generates prompt template text from tool name input', async () => {
+  it.each([
+    ['npm / JS package', 0],
+    ['Homebrew package', 1],
+    ['GitHub release tool', 2]
+  ])('generates the %s prompt with positional validation input', async (_template, templateIndex) => {
     const client = createClient();
     const view = render(<App client={client} />);
 
@@ -266,11 +270,17 @@ describe('App', () => {
     view.stdin.write('\r');
     await waitForFrame(view, 'Tool name:');
 
+    for (let index = 0; index < templateIndex; index += 1) {
+      view.stdin.write('\u001B[B');
+      await wait();
+    }
+
     view.stdin.write('claude-code');
     await waitForFrame(view, 'Prompt for tool: "claude-code"');
 
     expect(view.lastFrame()).toContain('Prompt for tool: "claude-code"');
-    expect(view.lastFrame()).toContain('updatebar validate --from /tmp/claude-code.json --json --explain');
+    expect(view.lastFrame()).toContain('updatebar validate /tmp/claude-code.json --json --explain');
+    expect(view.lastFrame()).not.toContain('updatebar validate --from');
   });
 
   it('warns when pressing enter on prompts without a tool name', async () => {
@@ -489,7 +499,7 @@ describe('App', () => {
       view.stdin.write('\r');
       await waitForFrame(view, 'config path: /tmp/updatebar-config-log-home/config.toml');
       view.stdin.write('m');
-      await waitForFrame(view, 'View Logs');
+      await waitForFrame(view, 'View History');
       view.stdin.write('\u001B[B');
       await wait();
       view.stdin.write('\r');
@@ -507,7 +517,7 @@ describe('App', () => {
     }
   });
 
-  it('shows persisted history after View Logs in a new TUI instance', async () => {
+  it('shows persisted history after View History in a new TUI instance', async () => {
     const secret = 'sk-or-v1-history-secret-value';
     const history = [
       {
@@ -534,7 +544,8 @@ describe('App', () => {
     const client = createClient({async history() { return history; }});
     const firstView = render(<App client={client} />);
 
-    await waitForFrame(firstView, 'View Logs');
+    await waitForFrame(firstView, 'View History');
+    expect(firstView.lastFrame()).not.toContain('View Logs');
     firstView.stdin.write('\u001B[B');
     await flushInput();
     firstView.stdin.write('\u001B[B');
@@ -550,7 +561,7 @@ describe('App', () => {
     firstView.unmount();
 
     const secondView = render(<App client={client} />);
-    await waitForFrame(secondView, 'View Logs');
+    await waitForFrame(secondView, 'View History');
     secondView.stdin.write('\u001B[B');
     await flushInput();
     secondView.stdin.write('\u001B[B');
@@ -591,7 +602,7 @@ describe('App', () => {
     });
     const view = render(<App client={client} />);
 
-    await waitForFrame(view, 'View Logs');
+    await waitForFrame(view, 'View History');
     for (let index = 0; index < 5; index += 1) {
       view.stdin.write('\u001B[B');
       await flushInput();
@@ -627,7 +638,7 @@ describe('App', () => {
     const view = render(<App client={client} />);
 
     try {
-      await waitForFrame(view, 'View Logs');
+      await waitForFrame(view, 'View History');
       for (let index = 0; index < 5; index += 1) {
         view.stdin.write('\u001B[B');
         await flushInput();
@@ -665,7 +676,7 @@ describe('App', () => {
     });
     const view = render(<App client={client} />);
 
-    await waitForFrame(view, 'View Logs');
+    await waitForFrame(view, 'View History');
     view.stdin.write('\u001B[B');
     await flushInput();
     view.stdin.write('\u001B[B');
@@ -705,7 +716,7 @@ describe('App', () => {
     const view = render(<App client={client} />);
     Object.defineProperty(view.stdout, 'columns', {value: 30});
 
-    await waitForFrame(view, 'View Logs');
+    await waitForFrame(view, 'View History');
     view.stdin.write('\u001B[B');
     await flushInput();
     view.stdin.write('\u001B[B');
@@ -731,7 +742,7 @@ describe('App', () => {
     const client = createClient();
     const view = render(<App client={client} />);
 
-    await waitForFrame(view, 'View Logs');
+    await waitForFrame(view, 'View History');
     view.stdin.write('\u001B[B');
     view.stdin.write('\u001B[B');
     view.stdin.write('\u001B[B');

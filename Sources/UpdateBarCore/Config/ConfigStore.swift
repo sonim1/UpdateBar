@@ -10,14 +10,13 @@ public struct ConfigStore {
     }
 
     public func load() throws -> Config {
-        try ensureHome()
-        if !fileManager.fileExists(atPath: paths.configFile.path) {
-            let config = Config.default
-            try save(config)
-            return config
+        try withExclusiveLock {
+            if fileManager.fileExists(atPath: paths.configFile.path) {
+                return try loadExistingOrDefault()
+            }
+            try write(.default)
+            return .default
         }
-        let text = try String(contentsOf: paths.configFile, encoding: .utf8)
-        return try parse(text)
     }
 
     public func loadExistingOrDefault() throws -> Config {
@@ -31,10 +30,40 @@ public struct ConfigStore {
     }
 
     public func save(_ config: Config) throws {
+        try withExclusiveLock { try write(config) }
+    }
+
+    public func update(_ changes: [String: String]) throws -> Config {
+        try withExclusiveLock {
+            var config = try loadExistingOrDefault()
+            for (key, value) in changes {
+                try config.set(key, value: value)
+            }
+            if !changes.isEmpty { try write(config) }
+            return config
+        }
+    }
+
+    private func write(_ config: Config) throws {
         do {
             try ensureHome()
             try AtomicFileWriter.write(
                 Data(render(config).utf8), to: paths.configFile, fileManager: fileManager)
+        } catch let error as ConfigError {
+            throw error
+        } catch {
+            throw ConfigError.writeFailed(
+                path: paths.configFile.path, reason: String(describing: error))
+        }
+    }
+
+    private func withExclusiveLock<T>(_ body: () throws -> T) throws -> T {
+        do {
+            try ensureHome()
+            return try FileLock(
+                url: paths.homeDirectory.appendingPathComponent("config.lock"),
+                fileManager: fileManager
+            ).withExclusiveLock(body)
         } catch let error as ConfigError {
             throw error
         } catch {

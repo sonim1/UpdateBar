@@ -22,6 +22,7 @@ public protocol MenuBarServicing: Sendable {
     ) throws -> InitSummary
     func loadConfig() throws -> Config
     func saveConfig(_ config: Config) throws
+    func updateConfig(_ changes: [String: String]) throws -> Config
     func checkNow(cancellationToken: CancellationToken?) throws
     func update(
         ids: [String],
@@ -46,6 +47,13 @@ public protocol MenuBarServicing: Sendable {
 }
 
 extension MenuBarServicing {
+    public func updateConfig(_ changes: [String: String]) throws -> Config {
+        var config = try loadConfig()
+        for (key, value) in changes { try config.set(key, value: value) }
+        if !changes.isEmpty { try saveConfig(config) }
+        return config
+    }
+
     public func refreshSnapshot(refresh: Bool = false) throws -> MenuBarRefreshSnapshot {
         let snapshot = try status(refresh: refresh)
         var rows: [String: [CommandApprovalStatus]] = [:]
@@ -221,6 +229,10 @@ public struct CoreMenuBarService: MenuBarServicing, @unchecked Sendable {
 
     public func saveConfig(_ config: Config) throws {
         try configStore.save(config)
+    }
+
+    public func updateConfig(_ changes: [String: String]) throws -> Config {
+        try configStore.update(changes)
     }
 
     public func checkNow(cancellationToken: CancellationToken? = nil) throws {

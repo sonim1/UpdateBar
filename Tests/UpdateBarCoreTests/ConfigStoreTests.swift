@@ -2,6 +2,33 @@ import UpdateBarCore
 import XCTest
 
 final class ConfigStoreTests: XCTestCase {
+    func testConfigUpdateMergesOnlyChangedValuesAndRollsBackInvalidBatch() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ConfigStore(paths: AppPaths(homeDirectory: root))
+        _ = try store.update(["update.max_concurrent": "8"])
+        let result = try store.update(["refresh.interval": "30m", "schedule.time": "23:45"])
+        XCTAssertEqual(result.update.maxConcurrent, 8)
+        XCTAssertEqual(result.refresh.interval, Duration(minutes: 30))
+        XCTAssertEqual(result.schedule.time, "23:45")
+
+        XCTAssertThrowsError(
+            try store.update(["refresh.interval": "1h", "schedule.time": "25:00"]))
+        XCTAssertEqual(try store.load(), result)
+    }
+
+    func testDurationRejectsOverflowForEveryUnit() throws {
+        for (unit, seconds) in [("m", 60), ("h", 3_600), ("d", 86_400)] {
+            let largest = Int.max / seconds
+            XCTAssertEqual(try Duration(parse: "\(largest)\(unit)").seconds, largest * seconds)
+            let overflow = "\(largest + 1)\(unit)"
+            XCTAssertThrowsError(try Duration(parse: overflow)) { error in
+                XCTAssertEqual(
+                    error as? ConfigError, .invalidValue(key: "duration", value: overflow))
+            }
+        }
+    }
+
     func testDailyScheduleDefaultsAndRoundTrip() throws {
         XCTAssertEqual(Config.default.get("schedule.mode"), "check")
         XCTAssertEqual(Config.default.get("schedule.time"), "09:00")

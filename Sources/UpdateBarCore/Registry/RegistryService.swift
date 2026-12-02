@@ -10,7 +10,7 @@ public struct RegistryService {
     private let stateStore: StateStore
     private let config: Config
     private let httpClient: HTTPClient
-    private let commandRunner: CommandRunning
+    private let commandRunner: any CommandLaunching
     private let now: () -> Date
     private let githubToken: String?
     private let userHomeDirectory: URL
@@ -21,7 +21,7 @@ public struct RegistryService {
         stateStore: StateStore = StateStore(),
         config: Config = .default,
         httpClient: HTTPClient = URLSessionHTTPClient(),
-        commandRunner: CommandRunning = CommandExecutor(),
+        commandRunner: any CommandLaunching = CommandExecutor(),
         now: @escaping () -> Date = { Date() },
         githubToken: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -50,136 +50,145 @@ public struct RegistryService {
             return []
         }
 
-        return try stateStore.withExclusiveLock {
-            let checkDate = now()
-            var state = try stateStore.load(now: checkDate)
-            var results: [CheckResult] = []
-
-            func appendResult(
-                for recipe: Recipe, state itemState: ItemState, observedCurrent: String? = nil
-            ) throws {
-                let result = self.result(for: recipe, state: itemState)
-                results.append(result)
-                try onEvent?(
-                    CheckProgressEvent(
-                        phase: .itemFinished,
-                        id: recipe.id,
-                        name: recipe.name,
-                        result: result,
-                        observedCurrent: observedCurrent
-                    ))
-            }
-
-            for recipe in selected {
-                try onEvent?(
-                    CheckProgressEvent(
-                        phase: .itemStarted,
-                        id: recipe.id,
-                        name: recipe.name
-                    ))
-                let existing = state.items[recipe.id]
-
-                if !recipe.enabled {
-                    let itemState = ItemState(
-                        current: existing?.current,
-                        latest: existing?.latest,
-                        status: .disabled,
-                        lastChecked: checkDate,
-                        error: nil,
-                        backoffUntil: nil
-                    )
-                    state.items[recipe.id] = itemState
-                    try appendResult(for: recipe, state: itemState)
-                    continue
-                }
-
-                if recipe.pin != nil {
-                    let itemState = ItemState(
-                        current: existing?.current,
-                        latest: existing?.latest,
-                        status: .pinned,
-                        lastChecked: checkDate,
-                        error: nil,
-                        backoffUntil: nil
-                    )
-                    state.items[recipe.id] = itemState
-                    try appendResult(for: recipe, state: itemState)
-                    continue
-                }
-
-                if !TrustPolicy.isCheckApproved(recipe) {
-                    let itemState = ItemState(
-                        current: existing?.current,
-                        latest: existing?.latest,
-                        status: .untrusted,
-                        lastChecked: checkDate,
-                        error: "commands are not approved",
-                        backoffUntil: nil
-                    )
-                    state.items[recipe.id] = itemState
-                    try appendResult(for: recipe, state: itemState)
-                    continue
-                }
-
-                if !force, let existing, isFresh(existing, now: checkDate) {
-                    try appendResult(for: recipe, state: existing)
-                    continue
-                }
-
-                var observedCurrent = existing?.current
-                var observedLatest = existing?.latest
-                var freshCurrent: String?
-                do {
-                    let current = try currentVersion(for: recipe)
-                    observedCurrent = current
-                    freshCurrent = current
-                    let latest = try latestVersion(for: recipe)
-                    observedLatest = latest
-                    let status = try VersionComparator.status(
-                        current: current,
-                        latest: latest,
-                        scheme: recipe.versionScheme
-                    )
-                    let itemState = ItemState(
-                        current: current,
-                        latest: latest,
-                        status: status,
-                        lastChecked: checkDate,
-                        error: nil,
-                        backoffUntil: nil
-                    )
-                    state.items[recipe.id] = itemState
-                    try appendResult(for: recipe, state: itemState, observedCurrent: freshCurrent)
-                } catch let error as ExecutionError where error.isCancellation {
-                    throw error
-                } catch {
-                    let itemState = ItemState(
-                        current: observedCurrent,
-                        latest: observedLatest,
-                        status: .error,
-                        lastChecked: checkDate,
-                        error: SecretRedactor.redact(String(describing: error)),
-                        backoffUntil: nil
-                    )
-                    state.items[recipe.id] = itemState
-                    try appendResult(for: recipe, state: itemState, observedCurrent: freshCurrent)
-                }
-            }
-
-            state.generatedAt = checkDate
-            try stateStore.save(state)
-            if ids.isEmpty {
-                // Full-manifest check: record a summary sample for the
-                // dashboard. Telemetry must never fail a check.
-                try? historyStore.append(
-                    HistoryEvent(
-                        event: .checkFinished,
-                        outdated: results.filter { $0.status == .outdated }.count,
-                        at: checkDate
-                    ))
-            }
-            return results
+        let checkDate = now()
+        let initialState = try stateStore.withExclusiveLock {
+            try stateStore.load(now: checkDate)
         }
+        var results: [CheckResult] = []
+
+        func appendResult(
+            for recipe: Recipe, state itemState: ItemState, observedCurrent: String? = nil
+        ) throws {
+            let result = self.result(for: recipe, state: itemState)
+            results.append(result)
+            try onEvent?(
+                CheckProgressEvent(
+                    phase: .itemFinished,
+                    id: recipe.id,
+                    name: recipe.name,
+                    result: result,
+                    observedCurrent: observedCurrent
+                ))
+        }
+
+        for recipe in selected {
+            try onEvent?(
+                CheckProgressEvent(
+                    phase: .itemStarted,
+                    id: recipe.id,
+                    name: recipe.name
+                ))
+            let existing = initialState.items[recipe.id]
+
+            if !recipe.enabled {
+                let itemState = ItemState(
+                    current: existing?.current,
+                    latest: existing?.latest,
+                    status: .disabled,
+                    lastChecked: checkDate,
+                    error: nil,
+                    backoffUntil: nil
+                )
+                try mergeCheckState(
+                    itemState, for: recipe, replacing: existing, checkedAt: checkDate)
+                try appendResult(for: recipe, state: itemState)
+                continue
+            }
+
+            if recipe.pin != nil {
+                let itemState = ItemState(
+                    current: existing?.current,
+                    latest: existing?.latest,
+                    status: .pinned,
+                    lastChecked: checkDate,
+                    error: nil,
+                    backoffUntil: nil
+                )
+                try mergeCheckState(
+                    itemState, for: recipe, replacing: existing, checkedAt: checkDate)
+                try appendResult(for: recipe, state: itemState)
+                continue
+            }
+
+            if !TrustPolicy.isCheckApproved(recipe) {
+                let itemState = ItemState(
+                    current: existing?.current,
+                    latest: existing?.latest,
+                    status: .untrusted,
+                    lastChecked: checkDate,
+                    error: "commands are not approved",
+                    backoffUntil: nil
+                )
+                try mergeCheckState(
+                    itemState, for: recipe, replacing: existing, checkedAt: checkDate)
+                try appendResult(for: recipe, state: itemState)
+                continue
+            }
+
+            if !force, let existing, isFresh(existing, now: checkDate) {
+                try appendResult(for: recipe, state: existing)
+                continue
+            }
+
+            var observedCurrent = existing?.current
+            var observedLatest = existing?.latest
+            var freshCurrent: String?
+            let itemState: ItemState
+            do {
+                let current = try currentVersion(for: recipe)
+                observedCurrent = current
+                freshCurrent = current
+                let latest = try latestVersion(for: recipe)
+                observedLatest = latest
+                let status = try VersionComparator.status(
+                    current: current,
+                    latest: latest,
+                    scheme: recipe.versionScheme
+                )
+                itemState = ItemState(
+                    current: current,
+                    latest: latest,
+                    status: status,
+                    lastChecked: checkDate,
+                    error: nil,
+                    backoffUntil: nil
+                )
+            } catch let error as ExecutionError where error.isCancellation {
+                throw error
+            } catch let disposition as CheckManifestDisposition {
+                itemState = ItemState(
+                    current: observedCurrent,
+                    latest: observedLatest,
+                    status: disposition.status,
+                    lastChecked: checkDate,
+                    error: disposition.message,
+                    backoffUntil: nil
+                )
+            } catch {
+                itemState = ItemState(
+                    current: observedCurrent,
+                    latest: observedLatest,
+                    status: .error,
+                    lastChecked: checkDate,
+                    error: SecretRedactor.redact(String(describing: error)),
+                    backoffUntil: nil
+                )
+            }
+            try mergeCheckState(itemState, for: recipe, replacing: existing, checkedAt: checkDate)
+            try appendResult(for: recipe, state: itemState, observedCurrent: freshCurrent)
+        }
+
+        if ids.isEmpty {
+            // Full-manifest check: record a summary sample for the
+            // dashboard. Telemetry must never fail a check.
+            try? historyStore.append(
+                HistoryEvent(
+                    event: .checkFinished,
+                    outdated: results.filter { $0.status == .outdated }.count,
+                    at: checkDate
+                ))
+        }
+        return results
     }
 
     public func pin(id: String, version: String? = nil) throws -> Recipe {
@@ -411,10 +420,7 @@ public struct RegistryService {
     private func currentVersion(for recipe: Recipe) throws -> String {
         switch recipe.check {
         case .command(let command):
-            let result = try commandRunner.run(
-                ShellCommand(command: command, cwd: nil),
-                policy: ExecutionPolicy(timeout: 60, maxOutputBytes: 128 * 1024)
-            )
+            let result = try runApprovedCommand(command, field: "check.cmd", recipe: recipe)
             guard result.exitCode == 0 else {
                 throw RegistryError.commandFailed(
                     "check.cmd exited \(result.exitCode): \(result.stderr)")
@@ -440,6 +446,19 @@ public struct RegistryService {
     }
 
     private func latestVersion(for recipe: Recipe) throws -> String {
+        if recipe.latest.strategy == .cmd {
+            guard let command = recipe.latest.cmd else {
+                throw LatestError.missingField("latest.cmd")
+            }
+            let result = try runApprovedCommand(command, field: "latest.cmd", recipe: recipe)
+            guard result.exitCode == 0 else {
+                throw LatestError.commandFailed(
+                    "latest.cmd exited \(result.exitCode): \(SecretRedactor.redact(result.stderr))"
+                )
+            }
+            return try VersionParser.extract(
+                from: "\(result.stdout)\n\(result.stderr)", using: recipe.versionParse)
+        }
         let context = LatestContext(
             httpClient: httpClient,
             commandRunner: commandRunner,
@@ -447,6 +466,70 @@ public struct RegistryService {
             requireHTTPSSource: config.security.requireHTTPSSource
         )
         return try latestStrategy(for: recipe.latest.strategy).latest(for: recipe, context: context)
+    }
+
+    private func runApprovedCommand(
+        _ command: String,
+        field: String,
+        recipe: Recipe
+    ) throws -> CommandResult {
+        let prepared = try commandRunner.prepare(
+            ShellCommand(command: command, cwd: nil),
+            policy: ExecutionPolicy(timeout: 60, maxOutputBytes: 128 * 1024)
+        )
+        let running = try manifestStore.withExclusiveLock {
+            let manifest = try loadValidExistingOrEmpty(now: now())
+            guard let current = manifest.item(id: recipe.id) else {
+                throw CheckManifestDisposition.removed
+            }
+            guard current.enabled else {
+                throw CheckManifestDisposition.disabled
+            }
+            guard current.pin == nil else {
+                throw CheckManifestDisposition.pinned
+            }
+            guard
+                current.commandFingerprints()[field] == recipe.commandFingerprints()[field],
+                TrustPolicy.isApproved(current, field: field)
+            else {
+                throw CheckManifestDisposition.untrusted
+            }
+            return try prepared.start()
+        }
+        return try running.wait()
+    }
+
+    private func mergeCheckState(
+        _ itemState: ItemState,
+        for plannedRecipe: Recipe,
+        replacing expectedState: ItemState?,
+        checkedAt: Date
+    ) throws {
+        try manifestStore.withExclusiveLock {
+            let manifest = try loadValidExistingOrEmpty(now: now())
+            guard let currentRecipe = manifest.item(id: plannedRecipe.id),
+                isSameRecipeDefinition(currentRecipe, as: plannedRecipe)
+            else {
+                return
+            }
+            try stateStore.withExclusiveLock {
+                var state = try stateStore.loadExistingOrEmpty(now: checkedAt)
+                guard state.items[plannedRecipe.id] == expectedState else {
+                    return
+                }
+                state.items[plannedRecipe.id] = itemState
+                state.generatedAt = checkedAt
+                try stateStore.save(state)
+            }
+        }
+    }
+
+    private func isSameRecipeDefinition(_ current: Recipe, as planned: Recipe) -> Bool {
+        var normalized = current
+        normalized.enabled = planned.enabled
+        normalized.pin = planned.pin
+        normalized.trust = planned.trust
+        return normalized == planned
     }
 
     private func latestStrategy(for kind: LatestStrategyKind) -> any LatestStrategy {
@@ -518,6 +601,37 @@ public enum RegistryError: Error, CustomStringConvertible, Equatable {
 
     private func redacted(_ text: String) -> String {
         SecretRedactor.redact(text)
+    }
+}
+
+private enum CheckManifestDisposition: Error {
+    case removed
+    case disabled
+    case pinned
+    case untrusted
+
+    var status: ItemStatus {
+        switch self {
+        case .removed:
+            .error
+        case .disabled:
+            .disabled
+        case .pinned:
+            .pinned
+        case .untrusted:
+            .untrusted
+        }
+    }
+
+    var message: String? {
+        switch self {
+        case .removed:
+            "item removed before command launch"
+        case .untrusted:
+            "commands are not approved"
+        case .disabled, .pinned:
+            nil
+        }
     }
 }
 

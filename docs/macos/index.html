@@ -216,17 +216,17 @@
       <section class="subpage-cta subpage-cta--ai shell" id="install" aria-labelledby="install-title">
         <div>
           <h2 id="install-title">Install the app and bundled CLI.</h2>
-          <p>Use the signed Homebrew cask for the normal macOS setup.</p>
+          <p>Use the signed Homebrew cask on an Apple Silicon Mac for the normal macOS setup.</p>
         </div>
         <div class="install-stack">
-          <div class="source-command" aria-label="Homebrew install command">
+          <div class="source-command" role="group" aria-label="Homebrew install command" tabindex="0">
             <span class="source-command__prompt" aria-hidden="true">$</span>
             <code>brew install --cask sonim1/tap/updatebar-app</code>
           </div>
           <details class="ai-install">
             <summary>Install with AI</summary>
             <p>Paste this prompt into a coding agent with terminal access.</p>
-            <pre class="source-command ai-install__prompt" tabindex="0" aria-label="AI installation prompt"><code>Install UpdateBar on this machine using the official instructions:
+            <pre class="source-command ai-install__prompt" role="group" tabindex="0" aria-label="AI installation prompt"><code>Install UpdateBar on this machine using the official instructions:
 https://raw.githubusercontent.com/sonim1/UpdateBar/main/docs/install.md
 
 Check the OS, architecture, and existing installation first. On supported Macs, prefer the app with its bundled CLI; use the CLI-only path on Linux. If this machine is unsupported, explain the options before proceeding.

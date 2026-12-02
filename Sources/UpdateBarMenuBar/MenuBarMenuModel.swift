@@ -154,9 +154,11 @@ public struct MenuBarMenuModelBuilder: Sendable {
         } else {
             appendDisabled(
                 state.title,
-                systemSymbolName: state.needsAttentionCount > 0
-                    ? "exclamationmark.circle"
-                    : (state.outdatedItems.isEmpty ? "checkmark.circle" : "arrow.down.circle"),
+                systemSymbolName: state.isEmpty
+                    ? "tray"
+                    : state.needsAttentionCount > 0
+                        ? "exclamationmark.circle"
+                        : (state.outdatedItems.isEmpty ? "checkmark.circle" : "arrow.down.circle"),
                 id: "summary", to: &entries)
         }
         if let needsAttentionSummary = state.needsAttentionSummary {
@@ -215,6 +217,10 @@ public struct MenuBarMenuModelBuilder: Sendable {
                 SecretRedactor.redact(lastActionNotice), systemSymbolName: "info.circle",
                 id: "last-action", to: &entries)
         }
+        if state.isEmpty {
+            appendAction(
+                MenuBarMenuAction.scanAndAdd.title, action: .menu(.scanAndAdd), to: &entries)
+        }
         appendSeparator(to: &entries)
 
         appendUpdates(activeUpdateItems ?? state.outdatedItems, progress: progress, to: &entries)
@@ -231,28 +237,29 @@ public struct MenuBarMenuModelBuilder: Sendable {
         entries.append(.updateHistory(updateHistory))
 
         appendSeparator(to: &entries)
-        appendFooterActions(to: &entries)
+        appendFooterActions(includeScan: !state.isEmpty, to: &entries)
 
         return MenuBarMenuModel(entries: entries)
     }
 
-    private func appendFooterActions(to entries: inout [MenuBarMenuEntry]) {
+    private func appendFooterActions(includeScan: Bool = true, to entries: inout [MenuBarMenuEntry])
+    {
         appendAction(
             MenuBarMenuAction.overview.title,
             action: .menu(.overview),
             to: &entries
         )
-        entries.append(moreSubmenu())
+        entries.append(moreSubmenu(includeScan: includeScan))
         for action in [MenuBarMenuAction.checkForUpdates, .quit] {
             appendAction(action.title, action: .menu(action), to: &entries)
         }
     }
 
-    private func moreSubmenu() -> MenuBarMenuEntry {
+    private func moreSubmenu(includeScan: Bool) -> MenuBarMenuEntry {
         .submenu(
             MenuBarSubmenu(
                 title: "More",
-                items: MenuBarMenuAction.more.map {
+                items: MenuBarMenuAction.more.filter { includeScan || $0 != .scanAndAdd }.map {
                     MenuBarMenuItem(
                         title: $0.title, action: .menu($0), systemSymbolName: $0.systemSymbolName)
                 },

@@ -18,6 +18,7 @@
         @Published var scheduleTime = Date(timeIntervalSinceReferenceDate: 9 * 60 * 60)
         @Published var status = "Ready"
         @Published var isRunning = false
+        @Published var loadedConfig: Config?
 
         let version: String
         let build: String
@@ -37,6 +38,41 @@
             self.onReload = onReload
             self.onSave = onSave
             self.onCheckForUpdates = onCheckForUpdates
+        }
+
+        var pendingChanges: [String: String] {
+            guard let loadedConfig else { return [:] }
+            let parts = Self.timePickerCalendar.dateComponents(
+                [.hour, .minute], from: scheduleTime)
+            let values = [
+                "refresh.interval": refreshInterval.trimmingCharacters(in: .whitespacesAndNewlines),
+                "security.require_https_source": String(requireHTTPS),
+                "update.max_concurrent": String(maxConcurrent),
+                "schedule.mode": scheduleMode.rawValue,
+                "schedule.time": String(format: "%02d:%02d", parts.hour ?? 9, parts.minute ?? 0),
+            ]
+            return values.filter { loadedConfig.get($0.key) != $0.value }
+        }
+
+        var validationMessage: String? {
+            let interval = refreshInterval.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (try? Duration(parse: interval)) != nil else {
+                return "Use a positive duration such as 30m, 6h, or 1d."
+            }
+            guard UpdateConfig.validRange.contains(maxConcurrent) else {
+                return "Choose between 1 and 8 parallel updates."
+            }
+            return nil
+        }
+
+        var canSave: Bool {
+            !isRunning && loadedConfig != nil && !pendingChanges.isEmpty && validationMessage == nil
+        }
+
+        var statusLabel: String {
+            if isRunning { return status }
+            if validationMessage != nil { return "Check input" }
+            return pendingChanges.isEmpty ? "Ready" : "Unsaved changes"
         }
     }
 
@@ -82,6 +118,13 @@
                                 TextField("6h", text: $model.refreshInterval)
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: 150)
+                                    .accessibilityIdentifier("settings-refresh-interval")
+                            }
+                            if let message = model.validationMessage {
+                                Text(message)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                    .accessibilityIdentifier("settings-validation-message")
                             }
                             Toggle("Require HTTPS sources", isOn: $model.requireHTTPS)
                             Stepper(
@@ -111,6 +154,8 @@
                     Button("Reload", action: model.onReload)
                     Button("Save", action: model.onSave)
                         .buttonStyle(.borderedProminent)
+                        .disabled(!model.canSave)
+                        .accessibilityIdentifier("settings-save")
                     Text(model.status)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -136,16 +181,20 @@
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(model.isRunning ? model.status : "Ready")
+                Text(model.statusLabel)
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
-                        (model.isRunning ? Color.orange : Color.green).opacity(0.14),
+                        statusColor.opacity(0.14),
                         in: Capsule()
                     )
-                    .foregroundStyle(model.isRunning ? .orange : .green)
+                    .foregroundStyle(statusColor)
             }
+        }
+
+        private var statusColor: Color {
+            model.isRunning || model.validationMessage != nil ? .orange : .secondary
         }
 
         private func section<Content: View>(

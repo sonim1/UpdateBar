@@ -330,6 +330,267 @@ final class RegistryServiceTests: XCTestCase {
         XCTAssertTrue(commands.commands.isEmpty)
     }
 
+    func testCheckDoesNotLaunchRevokedCommandAfterEarlierCommandBlocks() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "alpha", currentCommand: "alpha current", latestCommand: "alpha latest"),
+                recipe(id: "beta", currentCommand: "beta current", latestCommand: "beta latest"),
+            ]))
+        let commands = BlockingRegistryCommandLauncher(
+            blockedCommand: "alpha current",
+            results: registryCommandResults(ids: ["alpha", "beta"])
+        )
+        let finished = DispatchSemaphore(value: 0)
+        let result = LockedCheckResult()
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            result.store(Result { try checker.value.check(force: true) })
+        }
+
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+        _ = try registryService(paths: paths, commands: commands).revokeApproval(
+            id: "beta", field: "check.cmd")
+        commands.allowWait.signal()
+        XCTAssertEqual(finished.wait(timeout: .now() + 1), .success)
+
+        XCTAssertFalse(commands.startedCommands.contains("beta current"))
+        XCTAssertEqual(try result.get().get().last?.status, .untrusted)
+    }
+
+    func testCheckDoesNotLaunchCommandDisabledOrPinnedWhileEarlierCommandBlocks() throws {
+        for (expectedStatus, mutate) in [
+            (
+                ItemStatus.disabled,
+                { (service: RegistryService) in
+                    _ = try service.setEnabled(id: "beta", enabled: false)
+                }
+            ),
+            (
+                ItemStatus.pinned,
+                { (service: RegistryService) in
+                    _ = try service.pin(id: "beta", version: "1.0.0")
+                }
+            ),
+        ] {
+            let root = try temporaryDirectory()
+            let paths = AppPaths(homeDirectory: root)
+            let stores = Stores(paths: paths)
+            try stores.manifest.save(
+                manifest(items: [
+                    recipe(
+                        id: "alpha", currentCommand: "alpha current",
+                        latestCommand: "alpha latest"),
+                    recipe(
+                        id: "beta", currentCommand: "beta current",
+                        latestCommand: "beta latest"),
+                ]))
+            let commands = BlockingRegistryCommandLauncher(
+                blockedCommand: "alpha current",
+                results: registryCommandResults(ids: ["alpha", "beta"])
+            )
+            let finished = DispatchSemaphore(value: 0)
+            let result = LockedCheckResult()
+            let service = registryService(paths: paths, commands: commands)
+            let checker = SendableRegistryService(service)
+            DispatchQueue.global().async {
+                defer { finished.signal() }
+                result.store(Result { try checker.value.check(force: true) })
+            }
+
+            XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+            try mutate(service)
+            commands.allowWait.signal()
+            XCTAssertEqual(finished.wait(timeout: .now() + 1), .success)
+
+            XCTAssertFalse(commands.startedCommands.contains("beta current"))
+            XCTAssertEqual(try result.get().get().last?.status, expectedStatus)
+        }
+    }
+
+    func testCheckDoesNotLaunchStaleLatestCommandAfterCurrentBlocks() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "tool", currentCommand: "tool current", latestCommand: "tool latest")
+            ]))
+        let commands = BlockingRegistryCommandLauncher(
+            blockedCommand: "tool current",
+            results: registryCommandResults(ids: ["tool"])
+        )
+        let finished = DispatchSemaphore(value: 0)
+        let result = LockedCheckResult()
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            result.store(Result { try checker.value.check(force: true) })
+        }
+
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+        _ = try registryService(paths: paths, commands: commands).revokeApproval(
+            id: "tool", field: "latest.cmd")
+        commands.allowWait.signal()
+        XCTAssertEqual(finished.wait(timeout: .now() + 1), .success)
+
+        XCTAssertFalse(commands.startedCommands.contains("tool latest"))
+        XCTAssertEqual(try result.get().get().first?.status, .untrusted)
+    }
+
+    func testCheckHoldsManifestLockThroughStartButNotCommandWait() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "tool", currentCommand: "tool current", latestCommand: "tool latest")
+            ]))
+        let commands = StartBoundaryRegistryCommandLauncher()
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        let checkFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            defer { checkFinished.signal() }
+            _ = try? checker.value.check(force: true)
+        }
+
+        XCTAssertEqual(commands.startEntered.wait(timeout: .now() + 1), .success)
+        let revokeFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            defer { revokeFinished.signal() }
+            _ = try? checker.value.revokeApproval(id: "tool", field: "check.cmd")
+        }
+        XCTAssertEqual(revokeFinished.wait(timeout: .now() + 0.1), .timedOut)
+
+        commands.allowStart.signal()
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+        XCTAssertEqual(revokeFinished.wait(timeout: .now() + 1), .success)
+        XCTAssertEqual(checkFinished.wait(timeout: .now() + 0.1), .timedOut)
+
+        commands.allowWait.signal()
+        XCTAssertEqual(checkFinished.wait(timeout: .now() + 1), .success)
+    }
+
+    func testCheckReleasesStateLockWhileCurrentWaitsAndPreservesConcurrentState() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "tool", currentCommand: "tool current", latestCommand: "tool latest")
+            ]))
+        let commands = BlockingRegistryCommandLauncher(
+            blockedCommand: "tool current",
+            results: registryCommandResults(ids: ["tool"])
+        )
+        let checkFinished = DispatchSemaphore(value: 0)
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        DispatchQueue.global().async {
+            defer { checkFinished.signal() }
+            _ = try? checker.value.check(force: true)
+        }
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+
+        let stateWriteFinished = DispatchSemaphore(value: 0)
+        let testRoot = root
+        let testNow = now
+        DispatchQueue.global().async {
+            defer { stateWriteFinished.signal() }
+            let stateStore = StateStore(paths: AppPaths(homeDirectory: testRoot))
+            try? stateStore.withExclusiveLock {
+                var state = try stateStore.loadExistingOrEmpty(now: testNow)
+                state.items["unrelated"] = ItemState(
+                    current: "2.0.0", latest: "2.0.0", status: .ok,
+                    lastChecked: testNow, error: nil, backoffUntil: nil)
+                state.items["tool"] = ItemState(
+                    current: "9.0.0", latest: "9.0.0", status: .ok,
+                    lastChecked: testNow, error: nil, backoffUntil: nil)
+                try stateStore.save(state)
+            }
+        }
+        XCTAssertEqual(stateWriteFinished.wait(timeout: .now() + 1), .success)
+        commands.allowWait.signal()
+        XCTAssertEqual(checkFinished.wait(timeout: .now() + 1), .success)
+
+        let state = try stores.state.load()
+        XCTAssertEqual(state.items["tool"]?.current, "9.0.0")
+        XCTAssertEqual(state.items["unrelated"]?.current, "2.0.0")
+    }
+
+    func testCheckDoesNotResurrectRecipeRemovedWhileCommandWaits() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "tool", currentCommand: "tool current", latestCommand: "tool latest")
+            ]))
+        let commands = BlockingRegistryCommandLauncher(
+            blockedCommand: "tool current",
+            results: registryCommandResults(ids: ["tool"])
+        )
+        let finished = DispatchSemaphore(value: 0)
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            _ = try? checker.value.check(force: true)
+        }
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+
+        try stores.manifest.withExclusiveLock {
+            var current = try stores.manifest.loadExistingOrEmpty(now: now)
+            current = current.removing(id: "tool")
+            try stores.manifest.save(current)
+        }
+        commands.allowWait.signal()
+        XCTAssertEqual(finished.wait(timeout: .now() + 1), .success)
+
+        XCTAssertNil(try stores.state.loadExistingOrEmpty(now: now).items["tool"])
+        XCTAssertFalse(commands.startedCommands.contains("tool latest"))
+    }
+
+    func testCheckDoesNotPersistOrLaunchCommandsForRecipeReplacedWhileCurrentWaits() throws {
+        let root = try temporaryDirectory()
+        let paths = AppPaths(homeDirectory: root)
+        let stores = Stores(paths: paths)
+        try stores.manifest.save(
+            manifest(items: [
+                recipe(id: "tool", currentCommand: "tool current", latestCommand: "tool latest")
+            ]))
+        let commands = BlockingRegistryCommandLauncher(
+            blockedCommand: "tool current",
+            results: registryCommandResults(ids: ["tool"])
+        )
+        let finished = DispatchSemaphore(value: 0)
+        let checker = SendableRegistryService(
+            registryService(paths: paths, commands: commands))
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            _ = try? checker.value.check(force: true)
+        }
+        XCTAssertEqual(commands.waitEntered.wait(timeout: .now() + 1), .success)
+
+        let replacement = recipe(
+            id: "tool", currentCommand: "replacement current",
+            latestCommand: "replacement latest")
+        _ = try registryService(paths: paths, commands: commands).addRecipe(
+            replacement, replace: true)
+        commands.allowWait.signal()
+        XCTAssertEqual(finished.wait(timeout: .now() + 1), .success)
+
+        XCTAssertNil(try stores.state.loadExistingOrEmpty(now: now).items["tool"])
+        XCTAssertFalse(commands.startedCommands.contains("tool latest"))
+        XCTAssertFalse(commands.startedCommands.contains("replacement latest"))
+    }
+
     func testApprovalsReturnsSortedCommandApprovalStatuses() throws {
         let root = try temporaryDirectory()
         let paths = AppPaths(homeDirectory: root)
@@ -533,7 +794,7 @@ final class RegistryServiceTests: XCTestCase {
 
     private func registryService(
         paths: AppPaths,
-        commands: MockCommandExecutor,
+        commands: any CommandLaunching,
         environment: [String: String] = [:]
     ) -> RegistryService {
         RegistryService(
@@ -546,6 +807,19 @@ final class RegistryServiceTests: XCTestCase {
             environment: environment,
             historyStore: HistoryStore(paths: paths)
         )
+    }
+
+    private func registryCommandResults(ids: [String]) -> [String: CommandResult] {
+        Dictionary(
+            uniqueKeysWithValues: ids.flatMap { id in
+                [
+                    (
+                        "\(id) current",
+                        CommandResult(exitCode: 0, stdout: "\(id) 1.0.0", stderr: "")
+                    ),
+                    ("\(id) latest", CommandResult(exitCode: 0, stdout: "\(id) 1.0.0", stderr: "")),
+                ]
+            })
     }
 
     private func manifest(items: [Recipe]) -> Manifest {
@@ -591,5 +865,117 @@ final class RegistryServiceTests: XCTestCase {
             manifest = ManifestStore(paths: paths)
             state = StateStore(paths: paths)
         }
+    }
+}
+
+private final class BlockingRegistryCommandLauncher: CommandLaunching, @unchecked Sendable {
+    let waitEntered = DispatchSemaphore(value: 0)
+    let allowWait = DispatchSemaphore(value: 0)
+    private let blockedCommand: String
+    private let results: [String: CommandResult]
+    private let lock = NSLock()
+    private var started: [String] = []
+
+    init(blockedCommand: String, results: [String: CommandResult]) {
+        self.blockedCommand = blockedCommand
+        self.results = results
+    }
+
+    var startedCommands: [String] {
+        lock.withLock { started }
+    }
+
+    func prepare(_ command: ShellCommand, policy: ExecutionPolicy) throws -> any PreparedCommand {
+        BlockingRegistryPreparedCommand(owner: self, command: command.command)
+    }
+
+    fileprivate func start(_ command: String) throws -> any RunningCommand {
+        let result = try XCTUnwrap(results[command])
+        lock.withLock { started.append(command) }
+        return BlockingRegistryRunningCommand(
+            owner: command == blockedCommand ? self : nil,
+            result: result
+        )
+    }
+}
+
+private struct BlockingRegistryPreparedCommand: PreparedCommand {
+    let owner: BlockingRegistryCommandLauncher
+    let command: String
+
+    func start() throws -> any RunningCommand {
+        try owner.start(command)
+    }
+}
+
+private struct BlockingRegistryRunningCommand: RunningCommand {
+    let owner: BlockingRegistryCommandLauncher?
+    let result: CommandResult
+
+    func wait() throws -> CommandResult {
+        if let owner {
+            owner.waitEntered.signal()
+            owner.allowWait.wait()
+        }
+        return result
+    }
+}
+
+private final class LockedCheckResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Result<[CheckResult], Error>?
+
+    func store(_ value: Result<[CheckResult], Error>) {
+        lock.withLock { self.value = value }
+    }
+
+    func get() throws -> Result<[CheckResult], Error> {
+        try XCTUnwrap(lock.withLock { value })
+    }
+}
+
+private final class StartBoundaryRegistryCommandLauncher: CommandLaunching, @unchecked Sendable {
+    let startEntered = DispatchSemaphore(value: 0)
+    let allowStart = DispatchSemaphore(value: 0)
+    let waitEntered = DispatchSemaphore(value: 0)
+    let allowWait = DispatchSemaphore(value: 0)
+
+    func prepare(_ command: ShellCommand, policy: ExecutionPolicy) throws -> any PreparedCommand {
+        StartBoundaryRegistryPreparedCommand(owner: self, command: command.command)
+    }
+}
+
+private struct StartBoundaryRegistryPreparedCommand: PreparedCommand {
+    let owner: StartBoundaryRegistryCommandLauncher
+    let command: String
+
+    func start() throws -> any RunningCommand {
+        if command == "tool current" {
+            owner.startEntered.signal()
+            owner.allowStart.wait()
+            return StartBoundaryRegistryRunningCommand(owner: owner)
+        }
+        return BlockingRegistryRunningCommand(
+            owner: nil,
+            result: CommandResult(exitCode: 0, stdout: "tool 1.0.0", stderr: "")
+        )
+    }
+}
+
+private struct StartBoundaryRegistryRunningCommand: RunningCommand {
+    let owner: StartBoundaryRegistryCommandLauncher
+
+    func wait() throws -> CommandResult {
+        owner.waitEntered.signal()
+        owner.allowWait.wait()
+        return CommandResult(exitCode: 0, stdout: "tool 1.0.0", stderr: "")
+    }
+}
+
+private final class SendableRegistryService: @unchecked Sendable {
+    let value: RegistryService
+
+    init(_ value: RegistryService) {
+        self.value = value
     }
 }

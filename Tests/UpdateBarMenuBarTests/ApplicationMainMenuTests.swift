@@ -30,5 +30,24 @@
 
             XCTAssertTrue(source.contains("app.mainMenu = makeMainMenu()"))
         }
+
+        func testMainMenuProvidesTextEditingShortcutsThroughTheResponderChain() throws {
+            let menu = UpdateBarMenuBarApp.makeMainMenu()
+            let editMenu = try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu)
+            let commands: [(String, String, Selector)] = [
+                ("Cut", "x", #selector(NSText.cut(_:))),
+                ("Copy", "c", #selector(NSText.copy(_:))),
+                ("Paste", "v", #selector(NSText.paste(_:))),
+                ("Select All", "a", #selector(NSText.selectAll(_:))),
+            ]
+
+            for (title, key, action) in commands {
+                let item = try XCTUnwrap(editMenu.item(withTitle: title))
+                XCTAssertEqual(item.keyEquivalent, key)
+                XCTAssertEqual(item.keyEquivalentModifierMask, .command)
+                XCTAssertEqual(item.action, action)
+                XCTAssertNil(item.target)
+            }
+        }
     }
 #endif

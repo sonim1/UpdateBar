@@ -9,6 +9,65 @@
 
     @MainActor
     final class SettingsViewControllerTests: XCTestCase {
+        func testSaveAvailabilityTracksChangesValidationAndLoading() async throws {
+            let paths = temporaryPaths()
+            defer { try? FileManager.default.removeItem(at: paths.homeDirectory) }
+            try ConfigStore(paths: paths).save(.default)
+            let controller = SettingsViewController(
+                service: CoreMenuBarService(paths: paths), onSaved: {}, onCheckForUpdates: {})
+            XCTAssertFalse(controller.model.canSave)
+            await load(controller)
+            let interval = controller.model.refreshInterval
+            XCTAssertFalse(controller.model.canSave)
+            controller.model.refreshInterval = " \(interval)\n"
+            XCTAssertFalse(controller.model.canSave)
+            controller.model.refreshInterval = "30m"
+            XCTAssertTrue(controller.model.canSave)
+            XCTAssertEqual(controller.model.statusLabel, "Unsaved changes")
+            for invalid in ["", "0h", "invalid", "\(Int.max)d"] {
+                controller.model.refreshInterval = invalid
+                XCTAssertFalse(controller.model.canSave)
+                XCTAssertNotNil(controller.model.validationMessage)
+                XCTAssertEqual(controller.model.statusLabel, "Check input")
+            }
+            controller.model.refreshInterval = "30m"
+            controller.model.isRunning = true
+            XCTAssertFalse(controller.model.canSave)
+        }
+
+        func testUnchangedSettingsDoNotStartSavingOrNotify() async throws {
+            let paths = temporaryPaths()
+            defer { try? FileManager.default.removeItem(at: paths.homeDirectory) }
+            try ConfigStore(paths: paths).save(.default)
+            let saved = expectation(description: "unchanged settings do not save")
+            saved.isInverted = true
+            let controller = SettingsViewController(
+                service: CoreMenuBarService(paths: paths), onSaved: { saved.fulfill() },
+                onCheckForUpdates: {})
+            await load(controller)
+
+            controller.model.onSave()
+
+            XCTAssertFalse(controller.model.isRunning)
+            await fulfillment(of: [saved], timeout: 0.2)
+            XCTAssertEqual(controller.model.status, "Loaded.")
+        }
+
+        func testInvalidIntervalDoesNotStartAnAsynchronousSave() async throws {
+            let paths = temporaryPaths()
+            defer { try? FileManager.default.removeItem(at: paths.homeDirectory) }
+            try ConfigStore(paths: paths).save(.default)
+            let controller = SettingsViewController(
+                service: CoreMenuBarService(paths: paths), onSaved: {}, onCheckForUpdates: {})
+            await load(controller)
+            controller.model.refreshInterval = "invalid"
+
+            controller.model.onSave()
+
+            XCTAssertFalse(controller.model.isRunning)
+            XCTAssertEqual(try ConfigStore(paths: paths).load(), .default)
+        }
+
         func testScheduleLoadsAndSavesWithoutOverwritingExternalSettings() async throws {
             let paths = temporaryPaths()
             defer { try? FileManager.default.removeItem(at: paths.homeDirectory) }
@@ -220,17 +279,15 @@
                     onCheckForUpdates: {}
                 )
                 await load(controller)
-                let finished = expectation(description: "invalid save finished")
-                let observation = controller.model.$isRunning.dropFirst()
-                    .filter { !$0 }.first().sink { _ in finished.fulfill() }
 
                 controller.model.refreshInterval = refresh
                 controller.model.maxConcurrent = concurrency
                 controller.model.requireHTTPS = false
                 controller.model.onSave()
-                await fulfillment(of: [finished], timeout: 2)
-                observation.cancel()
 
+                XCTAssertFalse(controller.model.isRunning)
+                XCTAssertFalse(controller.model.canSave)
+                XCTAssertNotNil(controller.model.validationMessage)
                 XCTAssertEqual(try ConfigStore(paths: paths).load(), .default)
                 XCTAssertFalse(didSave)
             }

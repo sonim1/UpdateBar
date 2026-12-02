@@ -3,6 +3,44 @@ import XCTest
 
 @MainActor
 final class PackagedAppE2ETests: XCTestCase {
+    func testEmptyMenuAndSettingsValidation() throws {
+        continueAfterFailure = false
+        let fixture = try makeFixture()
+        fixture.launch()
+        click(
+            fixture.app.descendants(matching: .any).matching(identifier: "updatebar-status-button")
+                .firstMatch)
+        XCTAssertTrue(fixture.app.menuItems["No tracked items"].waitForExistence(timeout: 10))
+        XCTAssertTrue(fixture.app.menuItems["Scan & Add"].isEnabled)
+        fixture.capture("empty-menu-scan-action")
+        fixture.app.typeKey(.escape, modifierFlags: [])
+        openDashboard(fixture)
+        selectSection("Settings", in: fixture)
+        XCTAssertTrue(fixture.app.staticTexts["Loaded."].waitForExistence(timeout: 10))
+        let save = fixture.app.buttons["settings-save"]
+        XCTAssertFalse(save.isEnabled)
+        let interval = fixture.app.textFields["settings-refresh-interval"]
+        click(interval)
+        interval.typeKey("a", modifierFlags: .command)
+        interval.typeText("invalid")
+        XCTAssertEqual(interval.value as? String, "invalid")
+        XCTAssertTrue(
+            fixture.app.staticTexts["settings-validation-message"].waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled)
+        fixture.capture("settings-invalid-duration")
+        interval.typeKey("a", modifierFlags: .command)
+        interval.typeText("30m")
+        XCTAssertEqual(interval.value as? String, "30m")
+        click(save)
+        try fixture.wait("saved valid cache duration") {
+            try fixture.configValue("refresh.interval") == "30m"
+        }
+        XCTAssertTrue(fixture.app.staticTexts["Saved."].waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertEqual(try fixture.configValue("schedule.mode"), "off")
+        fixture.capture("settings-valid-duration-saved")
+    }
+
     func testDailyScheduleSettingsRunApprovedUpdates() throws {
         continueAfterFailure = false
         let fixture = try makeFixture()
@@ -320,6 +358,11 @@ private final class AppFixture {
         try readCLI(["status", "--exit-zero-on-outdated", "--json"])
     }
 
+    func configValue(_ key: String) throws -> String {
+        let value: ConfigValue = try readCLI(["config", "get", key, "--json"])
+        return value.value
+    }
+
     func approvals() throws -> [Approval] {
         try readCLI(["approvals", "brew.e2e-fixture", "--json"])
     }
@@ -428,6 +471,10 @@ private struct Status: Decodable {
         let latest: String?
         let status: String
     }
+}
+
+private struct ConfigValue: Decodable {
+    let value: String
 }
 
 private struct Approval: Decodable {

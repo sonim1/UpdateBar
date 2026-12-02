@@ -3,6 +3,19 @@ import UpdateBarMenuBar
 import XCTest
 
 final class MenuBarMenuModelTests: XCTestCase {
+    func testEmptyMenuExposesScanAndAddWithoutDuplicatingItInMore() throws {
+        let state = MenuBarState(
+            title: "No tracked items", badgeValue: nil, outdatedItems: [],
+            approvalItems: [], errorItems: [], okItems: [])
+        let menu = MenuBarMenuModelBuilder().makeMenu(
+            state: state, approvalStatuses: [:], updateHistory: .empty)
+
+        let scan = try XCTUnwrap(menu.entries.item(titled: "Scan & Add"))
+        XCTAssertEqual(scan.action, .menu(.scanAndAdd))
+        let more = try XCTUnwrap(menu.entries.submenu(titled: "More"))
+        XCTAssertFalse(more.items.contains { $0.action == .menu(.scanAndAdd) })
+    }
+
     func testCheckingDoesNotShowAnEmptyCounterOrContradictoryIdleSummary() {
         let model = MenuBarMenuModelBuilder().makeMenu(
             state: stateWithOutdated(ids: []), approvalStatuses: [:], updateHistory: .empty,
@@ -195,7 +208,11 @@ final class MenuBarMenuModelTests: XCTestCase {
             outdatedItems: [],
             approvalItems: [],
             errorItems: [],
-            okItems: []
+            okItems: [
+                StatusItem(
+                    id: "tool", name: "Tool", category: "cli", current: "1.0.0", latest: "1.0.0",
+                    status: .ok, pinned: false, lastChecked: nil, error: nil)
+            ]
         )
 
         let model = MenuBarMenuModelBuilder().makeMenu(
