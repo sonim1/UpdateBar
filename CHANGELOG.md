@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.37 - 2026-12-02
+
 ### Added
 
 - Ship daily maintenance at a chosen local time, with a check-only default at
