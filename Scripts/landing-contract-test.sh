@@ -144,8 +144,22 @@ grep -q 'updatebar add --from recipe.json --dry-run --json' docs/cli-agents/inde
 grep -q 'Never approve commands silently.' docs/cli-agents/index.html
 grep -q 'brew install --cask sonim1/tap/updatebar-app' docs/index.html docs/macos/index.html
 grep -q 'macOS 13+' docs/macos/index.html
+grep -q 'CLI-only install guide' "$home_page"
+grep -Fq 'https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only' "$home_page"
+grep -q 'Install the CLI' docs/cli-agents/index.html
+grep -Fq 'https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only' docs/cli-agents/index.html
+grep -q 'By default, UpdateBar runs a daily check only.' "$home_page"
 grep -q 'Signed &amp; notarized' docs/macos/index.html
 grep -q 'No telemetry' docs/index.html docs/macos/index.html
+ruby -e '
+  ARGV.each do |path|
+    html = File.binread(path)
+    command = html.index("brew install --cask sonim1/tap/updatebar-app")
+    raise "missing Homebrew cask command: #{path}" unless command
+    nearby = html[[command - 500, 0].max, 1000]
+    raise "Apple Silicon requirement is not near the primary Homebrew cask CTA: #{path}" unless nearby.include?("Apple Silicon")
+  end
+' docs/index.html docs/macos/index.html
 grep -q 'X-Content-Type-Options: nosniff' "$headers"
 grep -q "Content-Security-Policy: default-src 'self'" "$headers"
 grep -Fq "script-src 'self' https://static.cloudflareinsights.com;" "$headers"

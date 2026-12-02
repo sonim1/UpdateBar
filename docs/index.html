@@ -109,7 +109,7 @@
             <a class="text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
           </div>
           <ul class="trust-row" aria-label="Product highlights">
-            <li>macOS 13+</li>
+            <li>macOS 13+ · Apple Silicon</li>
             <li>Native Swift</li>
             <li>Signed &amp; notarized</li>
             <li>No telemetry</li>
@@ -144,8 +144,8 @@
           </div>
           <div class="install-options">
             <div class="install-option">
-              <span class="install-option__label">Install with Homebrew</span>
-              <div class="source-command" aria-label="Homebrew install command">
+              <span class="install-option__label">Install with Homebrew · Apple Silicon</span>
+              <div class="source-command" role="group" aria-label="Homebrew install command">
                 <span class="source-command__prompt" aria-hidden="true">$</span>
                 <code>brew install --cask sonim1/tap/updatebar-app</code>
               </div>
@@ -166,7 +166,7 @@ Preserve existing configuration. Verify installation with updatebar --version an
             </details>
             <div class="install-links">
               <a href="https://github.com/sonim1/UpdateBar/releases/latest">Latest release ↗</a>
-              <a href="https://github.com/sonim1/homebrew-tap/blob/main/Formula/updatebar.rb">CLI-only formula ↗</a>
+              <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only">CLI-only install guide</a>
             </div>
           </div>
         </div>
@@ -198,7 +198,7 @@ Preserve existing configuration. Verify installation with updatebar --version an
           <p class="eyebrow">The flow</p>
           <h2 id="how-title">From scattered tools<br><em>to one clear queue.</em></h2>
         </div>
-        <div class="steps" aria-label="How UpdateBar works">
+        <div class="steps" role="group" aria-label="How UpdateBar works">
           <article class="step">
             <span class="step-number">01</span>
             <h3>Scan</h3>
@@ -275,7 +275,7 @@ Preserve existing configuration. Verify installation with updatebar --version an
           </details>
           <details>
             <summary>Does UpdateBar run commands automatically?</summary>
-            <p>No. Update commands run only after their exact command fingerprints have been explicitly approved.</p>
+            <p>By default, UpdateBar runs a daily check only. Updates require exact command approval and an explicit update action or an opt-in check-and-update schedule.</p>
           </details>
           <details>
             <summary>Are approved commands sandboxed?</summary>
