@@ -890,6 +890,7 @@ h2 em {
     opacity: 1;
   }
 
+  .demo-motion-toggle,
   .demo-motion-control {
     display: none;
   }

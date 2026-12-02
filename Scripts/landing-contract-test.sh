@@ -61,7 +61,8 @@ for canonical in "${canonicals[@]}"; do
   test "$(grep -Fh "<link rel=\"canonical\" href=\"$canonical\">" "${pages[@]}" | wc -l | tr -d ' ')" = 1
 done
 
-ruby -rjson -ruri -rzlib -e '
+ruby -rjson -ruri -rzlib -rdigest -e '
+  script_version = Digest::SHA256.file("docs/install-prompt.js").hexdigest[0, 12]
   titles = []
   descriptions = []
   readme_prompt = File.read("README.md")[/## Install With AI.*?```text\n(.*?)\n```/m, 1]
@@ -76,7 +77,7 @@ ruby -rjson -ruri -rzlib -e '
     raise "unexpected executable script: #{path}" unless scripts.length == expected_scripts
     executable = scripts.reject { |script| script.start_with?(%q{<script type="application/ld+json">}) }
     raise "unexpected executable script: #{path}" unless executable.all? { |script|
-      script == %q{<script src="/install-prompt.js" defer></script>}
+      script == %Q{<script src="/install-prompt.js?v=#{script_version}" defer></script>}
     }
     unless path == "docs/cli-agents/index.html"
       prompt = html[/<pre class="source-command ai-install__prompt"[^>]*><code>(.*?)<\/code><\/pre>/m, 1]
