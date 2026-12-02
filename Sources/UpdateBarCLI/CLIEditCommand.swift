@@ -45,13 +45,8 @@ struct EditCommand: ParsableCommand {
     }
 
     private func runWholeRecipeEdit(original: Recipe, store: ManifestStore) throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("updatebar-edit-\(UUID().uuidString).json")
-        try JSONEncoder.updateBar.encode(original).write(to: temp)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        try runEditor(file: temp)
-        let editedData = try Data(contentsOf: temp)
+        let editedData = try editInPrivateDirectory(
+            contents: JSONEncoder.updateBar.encode(original), name: "recipe.json")
         let edited = try loadEditedRecipe(data: editedData, original: original)
         guard edited.id == original.id else {
             throw ValidationError("id cannot be changed during edit")
@@ -160,12 +155,7 @@ struct EditCommand: ParsableCommand {
         if let from {
             data = try readInputData(from)
         } else {
-            let temp = FileManager.default.temporaryDirectory
-                .appendingPathComponent("updatebar-edit-command-\(UUID().uuidString).txt")
-            try Data(current.utf8).write(to: temp)
-            defer { try? FileManager.default.removeItem(at: temp) }
-            try runEditor(file: temp)
-            data = try Data(contentsOf: temp)
+            data = try editInPrivateDirectory(contents: Data(current.utf8), name: "command.txt")
         }
         guard let decoded = String(data: data, encoding: .utf8) else {
             throw ValidationError("command input must be valid UTF-8")
@@ -216,6 +206,23 @@ struct EditCommand: ParsableCommand {
             throw ValidationError(cleanedValidation.errors.joined(separator: "\n"))
         }
         return cleaned
+    }
+
+    private func editInPrivateDirectory(contents: Data, name: String) throws -> Data {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("updatebar-edit-\(UUID().uuidString)", isDirectory: true)
+        guard mkdir(directory.path, 0o700) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(name)
+        let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try handle.write(contentsOf: contents)
+        try handle.close()
+        try runEditor(file: file)
+        return try Data(contentsOf: file)
     }
 
     private func runEditor(file: URL) throws {

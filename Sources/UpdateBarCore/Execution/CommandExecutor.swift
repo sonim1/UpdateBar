@@ -57,14 +57,7 @@ public struct CommandExecutor: CommandLaunching, @unchecked Sendable {
     private func scrubbedEnvironment() -> [String: String] {
         let allowedKeys = Set(["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER"])
         var scrubbed = environment.filter { allowedKeys.contains($0.key) }
-        if let path = scrubbed["PATH"] {
-            scrubbed["PATH"] =
-                path
-                .split(separator: ":", omittingEmptySubsequences: false)
-                .map(String.init)
-                .filter { $0.hasPrefix("/") }
-                .joined(separator: ":")
-        }
+        scrubbed["PATH"] = SubprocessEnvironment.absoluteSearchPath(environment["PATH"])
         return scrubbed
     }
 

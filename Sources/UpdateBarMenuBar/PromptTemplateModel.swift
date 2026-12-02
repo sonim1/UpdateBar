@@ -122,7 +122,7 @@ public struct PromptTemplateDefinition: Equatable, Sendable {
 
                 1. Run `updatebar approvals \(item) --json` and inspect every exact command, working directory, fingerprint, and approval state.
                 2. Explain what each requested field does, why it is needed, and its security risk.
-                3. Show the exact `updatebar approve \(item) --field <field> --json` command for each field under review.
+                3. Show the exact `updatebar approve \(item) --field <field> --expected-fingerprint <fingerprint> --json` command for each field under review.
                 4. Get separate explicit confirmation before each approval command, then verify with `updatebar approvals \(item) --json`.
 
                 Do not approve anything silently, approve unrelated fields, or treat one confirmation as approval for every field.

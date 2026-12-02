@@ -16,16 +16,14 @@ public enum SubprocessEnvironment {
         "GH_TOKEN",
     ]
 
+    static func absoluteSearchPath(_ path: String?) -> String {
+        let directories = (path ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
+        return directories.isEmpty ? "/usr/bin:/bin" : directories.joined(separator: ":")
+    }
+
     public static func presentation(from source: [String: String]) -> [String: String] {
         var environment = source.filter { presentationKeys.contains($0.key) && !$0.value.isEmpty }
-        if let path = environment["PATH"] {
-            environment["PATH"] =
-                path
-                .split(separator: ":", omittingEmptySubsequences: false)
-                .map(String.init)
-                .filter { $0.hasPrefix("/") }
-                .joined(separator: ":")
-        }
+        environment["PATH"] = absoluteSearchPath(source["PATH"])
         return environment
     }
 }

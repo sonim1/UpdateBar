@@ -67,6 +67,7 @@ final class UpdateBarBinaryResolverTests: XCTestCase {
     func testPathResolutionIgnoresRelativeEntries() throws {
         let root = try temporaryDirectory()
         _ = try executable(at: root.appendingPathComponent("updatebar"))
+        _ = try executable(at: root.appendingPathComponent(".build/debug/updatebar"))
         let originalDirectory = FileManager.default.currentDirectoryPath
         defer { FileManager.default.changeCurrentDirectoryPath(originalDirectory) }
         XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(root.path))
@@ -74,7 +75,6 @@ final class UpdateBarBinaryResolverTests: XCTestCase {
         XCTAssertThrowsError(
             try UpdateBarBinaryResolver().resolve(
                 environment: ["PATH": "."],
-                developmentRoot: nil,
                 defaultPathEntries: []
             )
         ) { error in

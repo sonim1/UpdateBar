@@ -20,7 +20,7 @@ updatebar approvals my-tool --json
 ```
 
 Do not approve commands silently. Show `check.cmd`, `latest.cmd`, and `update.cmd`
-to the user, then call `updatebar approve <id> --field <field> --json` only after
+to the user, then call `updatebar approve <id> --field <field> --expected-fingerprint <fingerprint> --json` only after
 explicit confirmation.
 
 Security facts:

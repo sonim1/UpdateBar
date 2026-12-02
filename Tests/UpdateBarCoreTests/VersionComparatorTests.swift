@@ -53,6 +53,14 @@ final class VersionComparatorTests: XCTestCase {
         )
     }
 
+    func testRejectsOversizedPatternBeforeCompilation() {
+        let pattern = "(" + String(repeating: "x", count: 4096) + ")"
+        XCTAssertThrowsError(try VersionParser.extract(from: "x", using: .regex(pattern))) {
+            error in
+            XCTAssertEqual(String(describing: error), "version regex exceeds 4096 bytes")
+        }
+    }
+
     func testVersionParseErrorDescriptionsRedactSecretLikeValues() {
         let secret = "sk-or-v1-secret-value"
         let errors: [VersionParser.ParseError] = [

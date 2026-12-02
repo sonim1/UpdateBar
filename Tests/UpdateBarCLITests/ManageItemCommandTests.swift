@@ -588,9 +588,10 @@ final class ManageItemCommandTests: XCTestCase {
         let list = try CLIProcess.run(["approvals", "tool"], home: home)
         XCTAssertEqual(list.exitCode, 0)
         XCTAssertTrue(list.stdout.contains("FIELD\tSTATUS\tCOMMAND\tDETAIL"))
-        XCTAssertTrue(list.stdout.contains("update.cmd\tapproved\tprintf updated\tcwd=/tmp/tool"))
-        XCTAssertTrue(list.stdout.contains("check.cmd\tunapproved\tprintf 'tool 1.0.0'\t"))
-        XCTAssertTrue(list.stdout.contains("latest.cmd\tunapproved\tprintf 'tool 1.1.0'\t"))
+        XCTAssertTrue(
+            list.stdout.contains("update.cmd\tapproved\t\"printf updated\"\tcwd=\"/tmp/tool\""))
+        XCTAssertTrue(list.stdout.contains("check.cmd\tunapproved\t\"printf \\'tool 1.0.0\\'\"\t"))
+        XCTAssertTrue(list.stdout.contains("latest.cmd\tunapproved\t\"printf \\'tool 1.1.0\\'\"\t"))
         XCTAssertTrue(list.stdout.contains("Next"))
         XCTAssertTrue(list.stdout.contains("updatebar approve tool --field check.cmd"))
         XCTAssertTrue(list.stdout.contains("updatebar approve tool --field latest.cmd"))
@@ -619,6 +620,8 @@ final class ManageItemCommandTests: XCTestCase {
         let home = try makeTemporaryHome(prefix: "updatebar-cli-manage-tests")
         let paths = AppPaths(homeDirectory: home)
         var item = recipe()
+        item.update.cmd = "first  line\nsecond\tline\\n"
+        item.update.cwd = "/tmp/\u{202E}tool"
         item.trust.level = .untrusted
         item.trust.approvedCommands = [:]
         try ManifestStore(paths: paths).save(
@@ -630,9 +633,15 @@ final class ManageItemCommandTests: XCTestCase {
         let result = try CLIProcess.run(["approvals", "tool"], home: home)
 
         XCTAssertEqual(result.exitCode, 0)
-        for field in ["check.cmd", "latest.cmd", "update.cmd"] {
+        XCTAssertTrue(result.stdout.contains(#""first  line\nsecond\tline\\n""#))
+        XCTAssertTrue(result.stdout.contains(#"cwd="/tmp/\u{202E}tool""#))
+        XCTAssertFalse(result.stdout.contains("\u{202E}"))
+        for (field, fingerprint) in item.commandFingerprints() {
             XCTAssertTrue(result.stdout.contains("updatebar edit tool --field \(field)"), field)
-            XCTAssertTrue(result.stdout.contains("updatebar approve tool --field \(field)"), field)
+            XCTAssertTrue(
+                result.stdout.contains(
+                    "updatebar approve tool --field \(field) --expected-fingerprint \(fingerprint)"),
+                field)
         }
     }
 

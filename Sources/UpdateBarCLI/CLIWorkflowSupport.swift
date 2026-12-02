@@ -51,8 +51,8 @@ func approvalCommands(for ids: [String]) -> [String] {
     ids.map(approvalCommand)
 }
 
-func approveFieldCommand(for id: String, field: String) -> String {
-    "updatebar approve \(displayID(id)) --field \(field)"
+func approveFieldCommand(for id: String, field: String, fingerprint: String) -> String {
+    "updatebar approve \(displayID(id)) --field \(field) --expected-fingerprint \(fingerprint)"
 }
 
 func editFieldCommand(for id: String, field: String) -> String {

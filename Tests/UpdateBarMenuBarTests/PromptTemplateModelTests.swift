@@ -77,6 +77,7 @@ final class PromptTemplateModelTests: XCTestCase {
         ])
 
         XCTAssertTrue(prompt.contains("updatebar approvals ripgrep --json"))
+        XCTAssertTrue(prompt.contains("--expected-fingerprint <fingerprint>"))
         XCTAssertTrue(prompt.contains("update.cmd"))
         XCTAssertTrue(prompt.contains("Do not approve anything silently"))
         XCTAssertTrue(prompt.contains("separate explicit confirmation"))

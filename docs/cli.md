@@ -155,7 +155,7 @@ Known keys:
 
 ### `updatebar add --from <file|-> [--dry-run] [--json] [--replace]`
 
-Adds one recipe from a recipe JSON file, stdin (`--from -`), or a single-item manifest. Saved recipes are untrusted by default. Review command fields with `updatebar approvals <id>` and approve them with `updatebar approve <id> --field <field>`.
+Adds one recipe from a recipe JSON file, stdin (`--from -`), or a single-item manifest. Saved recipes are untrusted by default. Review command fields with `updatebar approvals <id>` and use the approval command printed for each field. It includes the fingerprint you reviewed.
 In `--json` mode, saved recipes include `outcome: "added"` or `outcome: "replaced"`; dry runs omit `outcome`.
 
 ### `updatebar scan [--json] [--category <category>]`
@@ -309,6 +309,8 @@ Before approving, run `updatebar approvals <id>` to review valid command fields,
 command text, working directories, and fingerprints. Approve only command fields
 you accept.
 
+Human review quotes command text and working directories, escaping control characters,
+backslashes, and non-ASCII text. The suggested approval command includes the reviewed fingerprint.
 Pass the fingerprint returned by `approvals --json` as `--expected-fingerprint`
 to bind approval to the command you reviewed. The comparison and approval write
 share the manifest lock. If the command or working directory changed, approval

@@ -207,7 +207,8 @@ struct ApprovalsCommand: ParsableCommand {
                     unapprovedRows.flatMap { row in
                         [
                             editFieldCommand(for: id, field: row.field),
-                            approveFieldCommand(for: id, field: row.field),
+                            approveFieldCommand(
+                                for: id, field: row.field, fingerprint: row.fingerprint),
                         ]
                     })
             } else {
@@ -233,18 +234,19 @@ struct ApprovalsCommand: ParsableCommand {
         var parts = [
             row.field,
             row.approved ? "approved" : "unapproved",
-            oneLine(row.command),
+            quotedReviewText(row.command),
         ]
         if let cwd = row.cwd, !cwd.isEmpty {
-            parts.append("cwd=\(oneLine(cwd))")
+            parts.append("cwd=\(quotedReviewText(cwd))")
         } else {
             parts.append("")
         }
         return parts.joined(separator: "\t")
     }
 
-    private func oneLine(_ value: String) -> String {
-        value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    private func quotedReviewText(_ value: String) -> String {
+        let escaped = value.unicodeScalars.map { $0.escaped(asASCII: true) }.joined()
+        return "\"\(escaped)\""
     }
 }
 

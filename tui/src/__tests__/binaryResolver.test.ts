@@ -64,7 +64,7 @@ describe('resolveUpdateBarBinary', () => {
     ).resolves.toEqual({path: configured, source: 'configured'});
   });
 
-  it('uses bundled before PATH and development fallback', async () => {
+  it('uses bundled before PATH', async () => {
     const root = await tempDir();
     const bundled = await executable(path.join(root, 'Resources', 'updatebar'));
     const pathBin = await executable(path.join(root, 'bin', 'updatebar'));
@@ -112,13 +112,13 @@ describe('resolveUpdateBarBinary', () => {
     ).rejects.toThrow(/updatebar binary not found/);
   });
 
-  it('uses development fallback after PATH misses', async () => {
+  it('requires explicit selection of local development builds', async () => {
     const root = await tempDir();
-    const dev = await executable(path.join(root, '.build', 'debug', 'updatebar'));
+    await executable(path.join(root, '.build', 'debug', 'updatebar'));
 
     await expect(
       resolveUpdateBarBinary({env: {}, cwd: root, defaultPathEntries: []})
-    ).resolves.toEqual({path: dev, source: 'development_fallback'});
+    ).rejects.toThrow(/updatebar binary not found/);
   });
 
   it('reports missing binaries with setup guidance', async () => {
@@ -126,7 +126,7 @@ describe('resolveUpdateBarBinary', () => {
 
     await expect(
       resolveUpdateBarBinary({env: {}, cwd: root, defaultPathEntries: []})
-    ).rejects.toThrow(/updatebar binary not found.*swift build.*set UPDATEBAR_BIN/);
+    ).rejects.toThrow(/updatebar binary not found.*set UPDATEBAR_BIN/);
   });
 
   it('redacts secret-like values in invalid explicit paths', async () => {

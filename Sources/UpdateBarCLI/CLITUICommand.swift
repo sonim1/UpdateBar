@@ -55,19 +55,12 @@ struct TUICommand: ParsableCommand {
         return environment
     }
 
-    private func resolveCurrentUpdateBarBinary(environment: [String: String]) -> String {
-        let fallback = explicitExecutablePath(CommandLine.arguments.first) ?? "updatebar"
-        return environmentValueOrDefault(
-            environment["UPDATEBAR_BIN"],
-            fallback
-        )
-    }
-
-    private func environmentValueOrDefault(_ value: String?, _ fallback: String) -> String {
-        guard let value, !value.isEmpty else {
-            return fallback
-        }
-        return value
+    private func resolveCurrentUpdateBarBinary(environment: [String: String]) -> String? {
+        if let override = environment["UPDATEBAR_BIN"], !override.isEmpty { return override }
+        guard let name = CommandLine.arguments.first,
+            let executable = resolveExecutable(name, environment: environment)
+        else { return nil }
+        return URL(fileURLWithPath: executable).standardizedFileURL.path
     }
 
     private func explicitExecutablePath(_ value: String?) -> String? {

@@ -1,6 +1,7 @@
-import UpdateBarCore
 import UpdateBarTestSupport
 import XCTest
+
+@testable import UpdateBarCore
 
 final class RegistryServiceTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800)
@@ -156,6 +157,21 @@ final class RegistryServiceTests: XCTestCase {
         XCTAssertTrue(error.contains(missingPath))
         XCTAssertFalse(error.contains("Error Domain"))
         XCTAssertFalse(error.contains("NSCocoaErrorDomain"))
+    }
+
+    func testCheckFileAcceptsRegularFileAtLimitAndRejectsLargerOrSpecialFiles() throws {
+        let root = try temporaryDirectory()
+        let path = root.appendingPathComponent("version")
+        let size = 4 * 1024 * 1024
+        try Data(repeating: 32, count: size).write(to: path)
+        XCTAssertEqual(try VersionInput.readFile(at: path.path).count, size)
+        try Data(repeating: 32, count: size + 1).write(to: path)
+        XCTAssertThrowsError(try VersionInput.readFile(at: path.path)) { error in
+            XCTAssertEqual(String(describing: error), "version input exceeds 4 MiB")
+        }
+        XCTAssertThrowsError(try VersionInput.readFile(at: "/dev/null")) { error in
+            XCTAssertEqual(error as? RegistryError, .checkFileNotReadable("/dev/null"))
+        }
     }
 
     func testFileCheckExpandsTildeUsingHomeEnvironment() throws {

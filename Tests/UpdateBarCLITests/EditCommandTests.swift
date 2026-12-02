@@ -21,6 +21,27 @@ final class EditCommandTests: XCTestCase {
         XCTAssertEqual(manifest.item(id: "tool")?.name, "Edited Tool")
     }
 
+    func testEditorReceivesPrivateTemporaryFilesAndDirectoryIsRemoved() throws {
+        let home = try makeTemporaryHome(prefix: "updatebar-cli-edit-tests")
+        try saveManifest(paths: AppPaths(homeDirectory: home))
+        let editor = try editorScript(
+            home: home,
+            body: """
+                set -eu
+                perl -e 'exit 1 unless ((stat($ARGV[0]))[2] & 0777) == 0600' "$1"
+                perl -e 'exit 1 unless ((stat($ARGV[0]))[2] & 0777) == 0700' "$(dirname "$1")"
+                dirname "$1" > "$UPDATEBAR_HOME/edit-directory"
+                """)
+        for args in [["edit", "tool"], ["edit", "tool", "--field", "update.cmd"]] {
+            let result = try CLIProcess.run(args, home: home, environment: ["EDITOR": editor.path])
+            XCTAssertEqual(result.exitCode, 0, result.stderr)
+            let directory = try String(
+                contentsOf: home.appendingPathComponent("edit-directory"), encoding: .utf8
+            ).trimmingCharacters(in: .newlines)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: directory))
+        }
+    }
+
     func testEditSupportsEditorArguments() throws {
         let home = try makeTemporaryHome(prefix: "updatebar-cli-edit-tests")
         let paths = AppPaths(homeDirectory: home)

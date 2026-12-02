@@ -572,7 +572,7 @@ final class CLIOutputTests: XCTestCase {
         let cases = [
             (
                 "approve", ["approve", "tool", "--field", "update.cmd", "--json-stream=true"],
-                "Run updatebar approve <id> --field <field> --json"
+                "Run updatebar approve <id> --field <field> --expected-fingerprint <fingerprint> --json"
             ),
             (
                 "remove", ["remove", "tool", "--json-stream=true"],

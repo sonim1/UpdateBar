@@ -39,9 +39,9 @@ struct GuideCommand: ParsableCommand {
                 9. After user confirmation, approve exact fields:
                    Repeat approval for each command field the user accepts.
                    Common fields: check.cmd, latest.cmd, update.cmd.
-                   updatebar approve <id> --field check.cmd --json.
-                   updatebar approve <id> --field latest.cmd --json.
-                   updatebar approve <id> --field update.cmd --json.
+                   updatebar approve <id> --field check.cmd --expected-fingerprint <fingerprint> --json.
+                   updatebar approve <id> --field latest.cmd --expected-fingerprint <fingerprint> --json.
+                   updatebar approve <id> --field update.cmd --expected-fingerprint <fingerprint> --json.
                 10. Verify with updatebar check <id> --json and updatebar status --json.
 
                 Exit codes:

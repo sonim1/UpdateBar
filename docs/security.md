@@ -67,3 +67,20 @@ reach the inner command groups before the CLI itself is killed.
 An approved command can still read and write your files and use the network with your
 user's privileges. It can also deliberately leave its original process group, which is outside
 the descendant-cleanup guarantee. Approve commands you have read and understood.
+
+## Version checks
+
+By default, HTTP and Git version checks require HTTPS. HTTP checks validate
+every redirect before following it and keep authenticated requests on the
+original origin. Git checks use Git's transport allowlist
+and do not follow HTTP redirects; specify the repository's canonical URL.
+With `security.require_https_source=false`, HTTP sources can also use HTTP
+and Git sources can use HTTP, SSH, Git's native protocol, or local files.
+Arbitrary Git remote helpers are disabled in both modes.
+
+Version HTTP requests have a 60-second deadline and a 4 MiB response limit
+enforced while receiving data. npm checks fetch the package's dist-tags
+rather than its entire release history. A version file must resolve to a
+regular file of at most 4 MiB. Version regex patterns are limited to 4096
+UTF-8 bytes; matching requests cancellation at Foundation's progress callbacks
+after one second.

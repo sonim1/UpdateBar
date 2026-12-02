@@ -431,15 +431,7 @@ public struct RegistryService {
             )
         case .file(let path):
             let resolvedPath = expandedPath(path)
-            guard FileManager.default.isReadableFile(atPath: resolvedPath) else {
-                throw RegistryError.checkFileNotReadable(resolvedPath)
-            }
-            let data: Data
-            do {
-                data = try Data(contentsOf: URL(fileURLWithPath: resolvedPath))
-            } catch {
-                throw RegistryError.checkFileNotReadable(resolvedPath)
-            }
+            let data = try VersionInput.readFile(at: resolvedPath)
             return try VersionParser.extract(
                 from: String(decoding: data, as: UTF8.self), using: recipe.versionParse)
         }

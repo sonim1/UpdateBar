@@ -23,6 +23,9 @@ public enum VersionParser {
     }
 
     private static func extractRegex(pattern: String, raw: String) throws -> String {
+        guard pattern.utf8.count <= VersionInput.maximumPatternBytes else {
+            throw VersionInput.LimitError.patternTooLong
+        }
         let regex: NSRegularExpression
         do {
             regex = try NSRegularExpression(pattern: pattern)
@@ -33,7 +36,20 @@ public enum VersionParser {
             throw ParseError.invalidRegex(pattern)
         }
         let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        guard let match = regex.firstMatch(in: raw, range: range),
+        let deadline = ContinuousClock.now + .seconds(1)
+        var found: NSTextCheckingResult?
+        var timedOut = false
+        regex.enumerateMatches(in: raw, options: .reportProgress, range: range) { result, _, stop in
+            if ContinuousClock.now >= deadline {
+                timedOut = true
+                stop.pointee = true
+            } else if let result {
+                found = result
+                stop.pointee = true
+            }
+        }
+        if timedOut { throw VersionInput.LimitError.matchTimedOut }
+        guard let match = found,
             match.range(at: 1).location != NSNotFound,
             let capture = Range(match.range(at: 1), in: raw)
         else {

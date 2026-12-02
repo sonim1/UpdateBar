@@ -479,6 +479,17 @@ describe('CLIUpdateBarClient', () => {
     }
   });
 
+  it('uses a system PATH when there are no absolute entries', async () => {
+    const originalPath = process.env.PATH;
+    try {
+      process.env.PATH = '.:relative:';
+      const result = await new SubprocessRunner('/bin/sh').run(['-c', 'printf "%s" "$PATH"']);
+      expect(result.stdout).toBe('/usr/bin:/bin');
+    } finally {
+      restoreEnv('PATH', originalPath);
+    }
+  });
+
   it('cancels subprocesses with AbortSignal', async () => {
     const runner = new SubprocessRunner('/bin/sh');
     const controller = new AbortController();

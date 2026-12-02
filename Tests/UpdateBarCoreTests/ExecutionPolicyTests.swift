@@ -276,6 +276,18 @@ final class ExecutionPolicyTests: XCTestCase {
         XCTAssertEqual(result.stdout, "missing:missing:missing:path")
     }
 
+    func testSubprocessesUseSystemPathWhenEveryEntryIsRejected() throws {
+        for path in ["", ".:relative:"] {
+            let environment = ["PATH": path]
+            let result = try CommandExecutor(environment: environment).run(
+                ShellCommand(command: #"printf '%s' "$PATH""#, cwd: nil),
+                policy: ExecutionPolicy(timeout: 30, maxOutputBytes: 1024))
+            XCTAssertEqual(result.stdout, "/usr/bin:/bin")
+            XCTAssertEqual(
+                SubprocessEnvironment.presentation(from: environment)["PATH"], "/usr/bin:/bin")
+        }
+    }
+
     func testCommandExecutorDropsRelativePathEntries() throws {
         let root = try temporaryDirectory()
         let work = root.appendingPathComponent("work")
