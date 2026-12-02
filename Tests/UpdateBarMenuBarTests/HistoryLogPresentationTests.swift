@@ -129,6 +129,51 @@ final class HistoryLogPresentationTests: XCTestCase {
         }
 
         @MainActor
+        func testApplyingSharedRefreshDataToVisibleDashboardDoesNotReloadService() throws {
+            _ = NSApplication.shared
+            let loaded = expectation(description: "dashboard loaded")
+            let service = HistoryRecordingService(historyRequested: loaded)
+            let controller = DashboardPanelController(
+                service: service,
+                onItemsChanged: {},
+                itemActions: MenuBarPopoverActions(
+                    check: {}, update: { _ in }, retry: { _ in },
+                    setApproval: { _, _, _ in }, stop: {}, dashboard: { _ in }, more: {}
+                ),
+                onCheckForUpdates: {}
+            )
+            defer { controller.close() }
+            controller.showWindowAndReload(selecting: .overview)
+
+            wait(for: [loaded], timeout: 1)
+            let baseline = service.callCounts
+            let snapshot = service.snapshot
+            let events = [
+                HistoryEvent(
+                    event: .updateFinished,
+                    id: "tool",
+                    outcome: "updated",
+                    at: Date(timeIntervalSince1970: 1_000)
+                )
+            ]
+            let summary = DashboardModel().summary(
+                snapshot: snapshot,
+                events: events,
+                now: Date(timeIntervalSince1970: 2_000)
+            )
+            let noAdditionalHistory = expectation(description: "no additional dashboard reload")
+            noAdditionalHistory.isInverted = true
+            service.expectNoAdditionalHistory(noAdditionalHistory)
+
+            controller.apply(snapshot: snapshot, events: events, summary: summary)
+
+            wait(for: [noAdditionalHistory], timeout: 0.1)
+            XCTAssertEqual(baseline.status, 1)
+            XCTAssertEqual(baseline.history, 1)
+            XCTAssertEqual(service.callCounts, baseline)
+        }
+
+        @MainActor
         func testLongFailureDetailStaysScrollableAndFiltersClearSelection() throws {
             _ = NSApplication.shared
             let controller = LogsViewController()
@@ -188,17 +233,41 @@ final class HistoryLogPresentationTests: XCTestCase {
 
 #if os(macOS)
     private final class HistoryRecordingService: MenuBarServicing, @unchecked Sendable {
+        struct CallCounts: Equatable {
+            let status: Int
+            let history: Int
+        }
+
         private let lock = NSLock()
         private let historyRequested: XCTestExpectation
         private var requestedSince: Date?
+        private var statusRequests = 0
+        private var historyRequests = 0
+        private var additionalHistoryExpectation: XCTestExpectation?
 
         init(historyRequested: XCTestExpectation) {
             self.historyRequested = historyRequested
         }
 
         var historySince: Date? { lock.withLock { requestedSince } }
+        var callCounts: CallCounts {
+            lock.withLock { CallCounts(status: statusRequests, history: historyRequests) }
+        }
+
+        var snapshot: StatusSnapshot {
+            Self.makeSnapshot()
+        }
+
+        func expectNoAdditionalHistory(_ expectation: XCTestExpectation) {
+            lock.withLock { additionalHistoryExpectation = expectation }
+        }
 
         func status(refresh: Bool) throws -> StatusSnapshot {
+            lock.withLock { statusRequests += 1 }
+            return Self.makeSnapshot()
+        }
+
+        private static func makeSnapshot() -> StatusSnapshot {
             StatusSnapshot.from(
                 manifest: Manifest(
                     schemaVersion: 1,
@@ -213,8 +282,16 @@ final class HistoryLogPresentationTests: XCTestCase {
         }
 
         func history(since: Date?) throws -> [HistoryEvent] {
-            lock.withLock { requestedSince = since }
-            historyRequested.fulfill()
+            let additionalHistoryExpectation = lock.withLock {
+                requestedSince = since
+                historyRequests += 1
+                return historyRequests > 1 ? self.additionalHistoryExpectation : nil
+            }
+            if let additionalHistoryExpectation {
+                additionalHistoryExpectation.fulfill()
+            } else {
+                historyRequested.fulfill()
+            }
             return []
         }
 

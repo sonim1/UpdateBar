@@ -112,6 +112,18 @@
             reload()
         }
 
+        func apply(
+            snapshot: StatusSnapshot,
+            events: [HistoryEvent],
+            summary: DashboardSummary
+        ) {
+            guard window?.isVisible == true else { return }
+            reloadGeneration &+= 1
+            apply(summary)
+            logsViewController.apply(events: events)
+            scanViewController.applyRegisteredItems(snapshot.items)
+        }
+
         func applySidebarQueue(_ queue: SidebarUpdateQueue) {
             sidebarViewController.apply(updateQueue: queue)
         }

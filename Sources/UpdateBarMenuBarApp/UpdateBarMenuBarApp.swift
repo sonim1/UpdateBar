@@ -5,6 +5,31 @@
     import UpdateBarCore
     import UpdateBarMenuBar
 
+    private final class MenuBarRefreshResultBox: @unchecked Sendable {
+        let state: MenuBarState
+        let snapshot: StatusSnapshot
+        let approvals: [String: [CommandApprovalStatus]]
+        let updateHistory: MenuBarUpdateHistory
+        let events: [HistoryEvent]
+        let dashboardSummary: DashboardSummary
+
+        init(
+            state: MenuBarState,
+            snapshot: StatusSnapshot,
+            approvals: [String: [CommandApprovalStatus]],
+            updateHistory: MenuBarUpdateHistory,
+            events: [HistoryEvent],
+            dashboardSummary: DashboardSummary
+        ) {
+            self.state = state
+            self.snapshot = snapshot
+            self.approvals = approvals
+            self.updateHistory = updateHistory
+            self.events = events
+            self.dashboardSummary = dashboardSummary
+        }
+    }
+
     @main
     @MainActor
     final class UpdateBarMenuBarApp: NSObject, NSApplicationDelegate {
@@ -470,22 +495,37 @@
                         from: snapshot,
                         approvalsByItemID: approvals
                     )
-                    let updateHistory = MenuBarUpdateHistory.load(
+                    let events = (try? service.history(since: nil)) ?? []
+                    let now = Date()
+                    let dashboardSummary = dashboardModel.summary(
                         snapshot: snapshot,
-                        loadEvents: { try service.history(since: nil) },
-                        dashboardModel: dashboardModel,
-                        now: Date()
+                        events: events,
+                        now: now
+                    )
+                    let updateHistory = MenuBarUpdateHistory(
+                        buckets: dashboardSummary.updatesPerDay)
+                    let result = MenuBarRefreshResultBox(
+                        state: state,
+                        snapshot: snapshot,
+                        approvals: approvals,
+                        updateHistory: updateHistory,
+                        events: events,
+                        dashboardSummary: dashboardSummary
                     )
                     DispatchQueue.main.async {
                         guard self.refreshGenerationGate.isCurrent(refreshToken) else { return }
-                        self.latestState = state
+                        self.latestState = result.state
                         self.hasLoadedSnapshot = true
-                        self.approvalStatuses = approvals
-                        self.latestUpdateHistory = updateHistory
+                        self.approvalStatuses = result.approvals
+                        self.latestUpdateHistory = result.updateHistory
                         self.isRefreshing = false
                         self.popoverError = nil
                         self.rebuildMenu()
-                        self.dashboardPanelController?.reloadIfShown()
+                        self.dashboardPanelController?.apply(
+                            snapshot: result.snapshot,
+                            events: result.events,
+                            summary: result.dashboardSummary
+                        )
                     }
                 } catch {
                     DispatchQueue.main.async {
@@ -513,6 +553,7 @@
 
         @objc private func refreshExternalStateIfNeeded() {
             guard stateChangeMonitor.poll() else { return }
+            guard actionCoordinator.activeAction == nil else { return }
             refreshStatus(refresh: false)
         }
 
@@ -588,26 +629,30 @@
                             activeAction,
                             outcome: wasCancelled ? .cancelled : .finished
                         )
-                        self.refreshStatus(refresh: false)
+                        self.refreshAfterActionCompletion()
                     }
                 } catch let error as ExecutionError where error.isCancellation {
                     DispatchQueue.main.async {
                         self.actionCoordinator.finish(activeAction, outcome: .cancelled)
-                        self.refreshStatus(refresh: false)
+                        self.refreshAfterActionCompletion()
                     }
                 } catch let error as UpdateBarCLIClientError where error == .cancelled {
                     DispatchQueue.main.async {
                         self.actionCoordinator.finish(activeAction, outcome: .cancelled)
-                        self.refreshStatus(refresh: false)
+                        self.refreshAfterActionCompletion()
                     }
                 } catch {
                     DispatchQueue.main.async {
                         self.actionCoordinator.finish(activeAction, outcome: .failed)
                         self.showError(error)
-                        self.dashboardPanelController?.reloadIfShown()
+                        self.refreshAfterActionCompletion()
                     }
                 }
             }
+        }
+
+        private func refreshAfterActionCompletion() {
+            refreshStatus(refresh: false)
         }
 
         /// Progress arrives on a worker thread; menu state is main-queue only.

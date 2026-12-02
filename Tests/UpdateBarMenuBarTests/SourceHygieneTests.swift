@@ -79,11 +79,11 @@ final class SourceHygieneTests: XCTestCase {
         )
         XCTAssertTrue(
             runActionSource.contains(
-                "self.actionCoordinator.finish(activeAction,outcome:wasCancelled?.cancelled:.finished)self.refreshStatus(refresh:false)"
+                "self.actionCoordinator.finish(activeAction,outcome:wasCancelled?.cancelled:.finished)self.refreshAfterActionCompletion()"
             )
         )
         let explicitCancellationRefresh =
-            "self.actionCoordinator.finish(activeAction,outcome:.cancelled)self.refreshStatus(refresh:false)"
+            "self.actionCoordinator.finish(activeAction,outcome:.cancelled)self.refreshAfterActionCompletion()"
         XCTAssertEqual(
             runActionSource.components(separatedBy: explicitCancellationRefresh).count - 1,
             2
@@ -98,6 +98,7 @@ final class SourceHygieneTests: XCTestCase {
                 "self.actionCoordinator.finish(activeAction,outcome:.failed)self.showError(error)"
             )
         )
+        XCTAssertTrue(runActionSource.contains("self.refreshAfterActionCompletion()"))
     }
 
     func testUpdateActionsRunImmediatelyWithoutModalConfirmation() throws {
@@ -502,7 +503,6 @@ final class SourceHygieneTests: XCTestCase {
         XCTAssertFalse(source.contains("menu.delegate = self"))
         XCTAssertTrue(
             compact.contains("activateApplicationForWindowedUI()ifdashboardPanelController==nil{"))
-        XCTAssertTrue(compact.contains("dashboardPanelController?.reloadIfShown()"))
     }
 
     func testDashboardSharesOneRefreshAcrossSectionsAndRejectsStaleResults() throws {
@@ -655,7 +655,7 @@ final class SourceHygieneTests: XCTestCase {
         XCTAssertTrue(source.contains("guard mutationGate.accepts(incoming.state.allItems)"))
     }
 
-    func testMenuRefreshPropagatesResultToVisibleDashboard() throws {
+    func testMenuRefreshPropagatesSharedResultToVisibleDashboard() throws {
         let source = try String(
             contentsOf: URL(
                 fileURLWithPath: "Sources/UpdateBarMenuBarApp/UpdateBarMenuBarApp.swift"),
@@ -676,10 +676,65 @@ final class SourceHygieneTests: XCTestCase {
             endingAt: "nonisolated private func progressHandler(",
             in: source
         )
+        let dashboardSource = try String(
+            contentsOf: URL(
+                fileURLWithPath: "Sources/UpdateBarMenuBarApp/DashboardPanelController.swift"),
+            encoding: .utf8
+        )
+        let applySource = try functionSource(
+            named: "func apply(\n            snapshot: StatusSnapshot,",
+            endingAt: "func applySidebarQueue(",
+            in: dashboardSource
+        )
 
-        XCTAssertTrue(refreshSource.contains("dashboardPanelController?.reloadIfShown()"))
+        let sharedDashboardResult = [
+            "dashboardPanelController?.apply(snapshot:result.snapshot,",
+            "events:result.events,summary:result.dashboardSummary)",
+        ].joined()
+        XCTAssertTrue(refreshSource.contains(sharedDashboardResult))
         XCTAssertTrue(errorSource.contains("dashboardPanelController?.showErrorIfShown(error)"))
-        XCTAssertTrue(runActionSource.contains("dashboardPanelController?.reloadIfShown()"))
+        XCTAssertTrue(runActionSource.contains("self.refreshAfterActionCompletion()"))
+        XCTAssertTrue(applySource.contains("reloadGeneration&+=1"))
+        XCTAssertTrue(applySource.contains("apply(summary)"))
+        XCTAssertTrue(applySource.contains("logsViewController.apply(events:events)"))
+        XCTAssertTrue(
+            applySource.contains("scanViewController.applyRegisteredItems(snapshot.items)"))
+    }
+
+    func testExternalStateRefreshDefersWhileAnActionIsActive() throws {
+        let source = try String(
+            contentsOf: URL(
+                fileURLWithPath: "Sources/UpdateBarMenuBarApp/UpdateBarMenuBarApp.swift"),
+            encoding: .utf8
+        )
+        let monitorSource = try functionSource(
+            named: "@objc private func refreshExternalStateIfNeeded()",
+            endingAt: "private func startScheduledMaintenance()",
+            in: source
+        )
+        let completionSource = try functionSource(
+            named: "private func refreshAfterActionCompletion()",
+            endingAt: "/// Progress arrives on a worker thread",
+            in: source
+        )
+        let runActionSource = try functionSource(
+            named: "private func runAction(",
+            endingAt: "nonisolated private func progressHandler(",
+            in: source
+        )
+
+        XCTAssertTrue(
+            monitorSource.contains(
+                "guardactionCoordinator.activeAction==nilelse{return}"
+            )
+        )
+        XCTAssertTrue(completionSource.contains("refreshStatus(refresh:false)"))
+        XCTAssertEqual(
+            runActionSource.components(
+                separatedBy: "self.refreshAfterActionCompletion()"
+            ).count - 1,
+            4
+        )
     }
 
     func testDashboardWindowControlsApplicationSwitcherVisibility() throws {
