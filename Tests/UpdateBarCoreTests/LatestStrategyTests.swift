@@ -1,6 +1,7 @@
 import Foundation
 import UpdateBarTestSupport
 import XCTest
+
 @testable import UpdateBarCore
 
 #if canImport(FoundationNetworking)
@@ -29,7 +30,7 @@ final class LatestStrategyTests: XCTestCase {
             contentsOf: TestFixtures.fixtureURL("npm", "claude-code-registry-response.json")
         )
         let http = MockHTTPClient(responses: [
-            "https://registry.npmjs.org/%40anthropic-ai%2Fclaude-code": data
+            "https://registry.npmjs.org/-/package/%40anthropic-ai%2Fclaude-code/dist-tags": data
         ])
         let context = LatestContext(httpClient: http, commandRunner: emptyCommands())
 
@@ -43,7 +44,8 @@ final class LatestStrategyTests: XCTestCase {
         item.source.kind = .git
         item.source.ref = "https://github.com/example/tool.git"
         item.source.branch = "main"
-        let command = "git ls-remote -- 'https://github.com/example/tool.git' 'refs/heads/main'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote -- 'https://github.com/example/tool.git' 'refs/heads/main'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -62,7 +64,8 @@ final class LatestStrategyTests: XCTestCase {
         item.source.ref = "https://github.com/example/missing.git"
         item.source.branch = "main"
         let secret = "sk-or-v1-git-secret-value"
-        let command = "git ls-remote -- 'https://github.com/example/missing.git' 'refs/heads/main'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote -- 'https://github.com/example/missing.git' 'refs/heads/main'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -86,7 +89,8 @@ final class LatestStrategyTests: XCTestCase {
         item.source.kind = .git
         item.source.ref = "https://github.com/example/tool.git"
         item.source.branch = "missing"
-        let command = "git ls-remote -- 'https://github.com/example/tool.git' 'refs/heads/missing'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote -- 'https://github.com/example/tool.git' 'refs/heads/missing'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -105,7 +109,8 @@ final class LatestStrategyTests: XCTestCase {
         var item = try recipe()
         item.source.kind = .git
         item.source.ref = "https://github.com/example/tool.git"
-        let command = "git ls-remote --tags -- 'https://github.com/example/tool.git'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote --tags -- 'https://github.com/example/tool.git'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -129,7 +134,8 @@ final class LatestStrategyTests: XCTestCase {
         var item = try recipe()
         item.source.kind = .git
         item.source.ref = "https://github.com/example/tool.git"
-        let command = "git ls-remote --tags -- 'https://github.com/example/tool.git'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote --tags -- 'https://github.com/example/tool.git'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -153,7 +159,8 @@ final class LatestStrategyTests: XCTestCase {
         var item = try recipe()
         item.source.kind = .git
         item.source.ref = "https://github.com/example/tool.git"
-        let command = "git ls-remote --tags -- 'https://github.com/example/tool.git'"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote --tags -- 'https://github.com/example/tool.git'"
         let context = LatestContext(
             httpClient: emptyHTTP(),
             commandRunner: MockCommandExecutor(results: [
@@ -180,7 +187,7 @@ final class LatestStrategyTests: XCTestCase {
         item.source.ref = "https://example.com/tool.git'; touch /tmp/pwn #"
         item.source.branch = "main'; touch /tmp/branch #"
         let command =
-            "git ls-remote -- 'https://example.com/tool.git'\\''; touch /tmp/pwn #' "
+            "GIT_ALLOW_PROTOCOL=https git -c http.followRedirects=false ls-remote -- 'https://example.com/tool.git'\\''; touch /tmp/pwn #' "
             + "'refs/heads/main'\\''; touch /tmp/branch #'"
         let commands = MockCommandExecutor(results: [
             command: CommandResult(exitCode: 0, stdout: "abc123\trefs/heads/main\n", stderr: "")
@@ -391,6 +398,70 @@ final class LatestStrategyTests: XCTestCase {
         }
     }
 
+    func testGitRejectsPlainHTTPBeforeLaunchingWhenHTTPSIsRequired() throws {
+        var item = try recipe()
+        item.source.ref = "http://example.com/tool.git"
+        let commands = emptyCommands()
+        let context = LatestContext(httpClient: emptyHTTP(), commandRunner: commands)
+
+        for mode in [GitLatestStrategy.Mode.head, .tags] {
+            XCTAssertThrowsError(
+                try GitLatestStrategy(mode: mode).latest(for: item, context: context))
+        }
+        XCTAssertTrue(commands.commands.isEmpty)
+    }
+
+    func testGitAllowsExplicitOptOutWithLimitedBuiltinTransports() throws {
+        var item = try recipe()
+        item.source.ref = "ssh://git@example.com/example/tool.git"
+        let command =
+            "GIT_ALLOW_PROTOCOL=https:http:ssh:git:file git -c http.followRedirects=false "
+            + "ls-remote --tags -- 'ssh://git@example.com/example/tool.git'"
+        let commands = MockCommandExecutor(results: [
+            command: CommandResult(exitCode: 0, stdout: "abc123\trefs/tags/v1.0.0\n", stderr: "")
+        ])
+        let context = LatestContext(
+            httpClient: emptyHTTP(), commandRunner: commands, requireHTTPSSource: false)
+        XCTAssertEqual(
+            try GitLatestStrategy(mode: .tags).latest(for: item, context: context), "1.0.0")
+    }
+
+    #if !canImport(FoundationNetworking)
+        // Corelibs' URLProtocol cannot simulate redirects. A second HTTPS redirect
+        // makes a final-URL-only check pass if the insecure hop was ever followed.
+        func testHTTPSClientStopsBeforePlaintextRedirectHop() {
+            XCTAssertThrowsError(
+                try httpClient().get(
+                    url: URL(string: "https://stub.updatebar.test/redirect-via-http")!,
+                    headers: [:], requireHTTPSFinalURL: true
+                )
+            ) { error in
+                XCTAssertEqual(String(describing: error), "redirect to a disallowed URL scheme")
+            }
+        }
+        func testAuthenticatedRedirectStaysOnOriginalHost() {
+            XCTAssertThrowsError(
+                try httpClient().get(
+                    url: URL(string: "https://stub.updatebar.test/redirect-host")!,
+                    headers: ["Authorization": "Bearer fixture"], requireHTTPSFinalURL: true
+                )
+            ) { error in
+                XCTAssertEqual(String(describing: error), "authenticated redirect changed origin")
+            }
+        }
+    #endif
+
+    func testURLSessionHTTPClientRejectsOversizedChunkedResponse() {
+        XCTAssertThrowsError(
+            try httpClient().get(
+                url: URL(string: "https://stub.updatebar.test/large")!,
+                headers: [:], requireHTTPSFinalURL: true
+            )
+        ) { error in
+            XCTAssertTrue(String(describing: error).contains("exceeds"))
+        }
+    }
+
     func testURLSessionHTTPClientReturnsSuccessfulHTTPResponseBody() throws {
         let data = try httpClient().get(
             url: URL(string: "https://stub.updatebar.test/success")!,
@@ -514,13 +585,13 @@ final class LatestStrategyTests: XCTestCase {
     private func httpClient() -> URLSessionHTTPClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HTTPStubURLProtocol.self]
-        return URLSessionHTTPClient(session: URLSession(configuration: configuration))
+        return URLSessionHTTPClient(configuration: configuration)
     }
 }
 
 private final class HTTPStubURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "stub.updatebar.test"
+        ["stub.updatebar.test", "other.updatebar.test"].contains(request.url?.host ?? "")
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -533,8 +604,17 @@ private final class HTTPStubURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
 
-        if url.path == "/redirect" {
-            let finalURL = URL(string: "https://stub.updatebar.test/server-error")!
+        if ["/redirect", "/redirect-via-http", "/redirect-back", "/redirect-host"].contains(
+            url.path)
+        {
+            let finalURL: URL
+            switch url.path {
+            case "/redirect-host": finalURL = URL(string: "https://other.updatebar.test/success")!
+            case "/redirect-via-http":
+                finalURL = URL(string: "http://stub.updatebar.test/redirect-back")!
+            case "/redirect-back": finalURL = URL(string: "https://stub.updatebar.test/success")!
+            default: finalURL = URL(string: "https://stub.updatebar.test/server-error")!
+            }
             #if canImport(FoundationNetworking)
                 // Corelibs URLProtocol redirects are unimplemented; report the final response.
                 let response = HTTPURLResponse(
@@ -578,6 +658,14 @@ private final class HTTPStubURLProtocol: URLProtocol, @unchecked Sendable {
         let status: Int
         let body: String
         switch url.path {
+        case "/large":
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            let chunk = Data(repeating: 32, count: 256 * 1024)
+            for _ in 0..<17 { client?.urlProtocol(self, didLoad: chunk) }
+            client?.urlProtocolDidFinishLoading(self)
+            return
         case "/success":
             status = 200
             body = "version: 3.2.1"

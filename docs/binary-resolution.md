@@ -8,12 +8,11 @@ the `updatebar` binary in this order:
 3. Bundled `updatebar` next to the macOS app resources.
 4. `updatebar` on `PATH`, including `/opt/homebrew/bin` and `/usr/local/bin`
    for Finder-launched macOS apps with a sparse environment.
-5. SwiftPM development fallback under `.build/debug/updatebar`, including
-   architecture-specific debug directories.
 
-Explicit override paths must be executable. Bundled, `PATH`, and development
-fallback candidates are used only when executable. Relative `PATH` entries such
-as `.` are ignored for presentation-layer subprocess resolution.
+Explicit override paths must be executable. Bundled and `PATH`
+candidates are used only when executable. Relative `PATH` entries such
+as `.` are ignored for presentation-layer subprocess resolution. To run a SwiftPM
+development build, set `UPDATEBAR_BIN` to the executable you built.
 
 The Swift Menu Bar layer uses `UpdateBarBinaryResolver`. The Ink TUI package
 uses its Node `resolveUpdateBarBinary` implementation with the same order and

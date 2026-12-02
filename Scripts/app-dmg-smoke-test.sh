@@ -206,6 +206,9 @@ APP_VERSION="$(plist_value CFBundleShortVersionString)"
 APP_BUILD="$(plist_value CFBundleVersion)"
 APP_FEED="$(plist_value SUFeedURL)"
 APP_KEY="$(plist_value SUPublicEDKey)"
+if [[ "$(plist_value SUVerifyUpdateBeforeExtraction)" != true ]]; then
+  fail "app DMG must require Sparkle verification before extraction"
+fi
 if [[ "$BUNDLE_ID" != "com.sonim1.UpdateBar" ]]; then
   fail "unexpected app bundle identifier: ${BUNDLE_ID:-missing}"
 fi

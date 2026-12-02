@@ -13,8 +13,14 @@ final class GuideTemplateCommandTests: XCTestCase {
         XCTAssertTrue(
             result.stdout.contains("Repeat approval for each command field the user accepts"))
         XCTAssertTrue(result.stdout.contains("Common fields: check.cmd, latest.cmd, update.cmd"))
-        XCTAssertTrue(result.stdout.contains("updatebar approve <id> --field check.cmd --json"))
-        XCTAssertTrue(result.stdout.contains("updatebar approve <id> --field latest.cmd --json"))
+        XCTAssertTrue(
+            result.stdout.contains(
+                "updatebar approve <id> --field check.cmd --expected-fingerprint <fingerprint> --json"
+            ))
+        XCTAssertTrue(
+            result.stdout.contains(
+                "updatebar approve <id> --field latest.cmd --expected-fingerprint <fingerprint> --json"
+            ))
         XCTAssertTrue(result.stdout.contains("updatebar validate"))
         XCTAssertTrue(result.stdout.contains("updatebar add --from"))
         XCTAssertTrue(result.stdout.contains("updatebar edit <id> --field check.cmd --from"))

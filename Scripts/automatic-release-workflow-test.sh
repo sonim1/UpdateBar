@@ -8,7 +8,7 @@ WORKFLOW="$ROOT/.github/workflows/automatic-release.yml"
 ruby -ropen3 -rpsych - "$WORKFLOW" <<'RUBY'
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 RELEASE_IF = "${{ steps.plan.outputs.release == 'true' }}"
-WRITE_PERMISSIONS = { "contents" => "write", "actions" => "write" }.freeze
+RELEASE_PERMISSIONS = { "contents" => "read", "actions" => "write" }.freeze
 
 def assert(value, message)
   raise "FAIL: #{message}" unless value
@@ -29,8 +29,8 @@ def validate(workflow)
   assert(workflow["name"] == "Automatic Release", "workflow name must remain Automatic Release")
   assert(workflow["on"] == { "push" => { "branches" => ["main"] } },
     "only pushes to main may trigger automatic release")
-  assert(workflow["permissions"] == WRITE_PERMISSIONS,
-    "workflow permissions must be contents and actions write only")
+  assert(workflow["permissions"] == RELEASE_PERMISSIONS,
+    "workflow permissions must be contents read and actions write")
   assert(workflow["concurrency"] == {
     "group" => "updatebar-automatic-release",
     "queue" => "max",
@@ -40,14 +40,14 @@ def validate(workflow)
   jobs = workflow.fetch("jobs")
   assert(jobs.keys == ["automatic-release"], "workflow must contain one serialized release-planning job")
   job = jobs.fetch("automatic-release")
-  assert(job.keys.sort == %w[permissions runs-on steps timeout-minutes],
+  assert(job.keys.sort == %w[environment permissions runs-on steps timeout-minutes],
     "automatic release job must contain only reviewed fields")
   assert(job["runs-on"] == "ubuntu-24.04", "automatic release must use the pinned Ubuntu runner")
   assert(job["timeout-minutes"].is_a?(Integer) && job["timeout-minutes"].between?(1, 10),
     "automatic release timeout must stay short")
-  assert(job["permissions"] == WRITE_PERMISSIONS,
-    "job permissions must be contents and actions write only")
-  assert(!job.key?("environment"), "automatic release must not enter the release environment")
+  assert(job["permissions"] == RELEASE_PERMISSIONS,
+    "job permissions must be contents read and actions write")
+  assert(job["environment"] == "release-tagging", "tag creation must use the main-only tagging environment")
 
   expected_names = [
     "Checkout pushed commit",
@@ -67,10 +67,10 @@ def validate(workflow)
     "with" => {
       "ref" => "${{ github.sha }}",
       "fetch-depth" => 0,
-      "token" => "${{ github.token }}",
+      "ssh-key" => "${{ secrets.RELEASE_TAG_DEPLOY_KEY }}",
       "persist-credentials" => true,
     },
-  }, "checkout must persist the repository token at the exact pushed SHA with full history")
+  }, "checkout must use the tagging deploy key at the exact pushed SHA with full history")
 
   verify = steps.fetch("Verify pushed commit")
   assert(verify.keys.sort == %w[env name run shell], "pushed SHA verification must contain only reviewed fields")
@@ -152,7 +152,7 @@ def validate(workflow)
   }, "release.yml must be explicitly dispatched from the immutable planned tag")
 
   serialized = workflow.to_s
-  assert(!serialized.include?("secrets."), "automatic release must not receive repository secrets")
+  assert(serialized.scan(/secrets[.][A-Z_]+/) == ["secrets.RELEASE_TAG_DEPLOY_KEY"], "tagging may use only its dedicated deploy key")
   assert(!serialized.include?("vars."), "automatic release must not receive repository variables")
   %w[APPLE_ SPARKLE_PRIVATE R2_ CLOUDFLARE TAP_GITHUB_APP VERSION_GITHUB_APP].each do |sensitive|
     assert(!serialized.upcase.include?(sensitive), "automatic release must not contain #{sensitive} credentials")
@@ -186,7 +186,7 @@ mutations = {
   "non-main push trigger" => ->(value) { value.fetch("on").fetch("push")["branches"] = ["develop"] },
   "tag push trigger" => ->(value) { value.fetch("on").fetch("push")["tags"] = ["v*"] },
   "workflow actions permission removed" => ->(value) { value.fetch("permissions").delete("actions") },
-  "job contents permission weakened" => ->(value) { value.fetch("jobs").fetch("automatic-release").fetch("permissions")["contents"] = "read" },
+  "job contents permission widened" => ->(value) { value.fetch("jobs").fetch("automatic-release").fetch("permissions")["contents"] = "write" },
   "release cancellation enabled" => ->(value) { value.fetch("concurrency")["cancel-in-progress"] = true },
   "release queue removed" => ->(value) { value.fetch("concurrency").delete("queue") },
   "release queue weakened" => ->(value) { value.fetch("concurrency")["queue"] = "single" },

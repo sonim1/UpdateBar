@@ -5,7 +5,8 @@ public struct NPMRegistryLatestStrategy: LatestStrategy {
 
     public func latest(for recipe: Recipe, context: LatestContext) throws -> String {
         let encoded = percentEncode(recipe.source.ref)
-        guard let url = URL(string: "https://registry.npmjs.org/\(encoded)") else {
+        guard let url = URL(string: "https://registry.npmjs.org/-/package/\(encoded)/dist-tags")
+        else {
             throw LatestError.invalidSource("\(recipe.source.ref): invalid npm package ref")
         }
         let data = try context.httpClient.get(
@@ -14,9 +15,7 @@ public struct NPMRegistryLatestStrategy: LatestStrategy {
             requireHTTPSFinalURL: true
         )
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard let tags = object?["dist-tags"] as? [String: Any],
-            let latest = tags["latest"] as? String
-        else {
+        guard let latest = object?["latest"] as? String else {
             throw LatestError.parseFailed("npm dist-tags.latest missing")
         }
         return latest

@@ -338,30 +338,16 @@ fi
 
 README_FILE="$ROOT/README.md"
 for direct_setup_command in \
-  'gh variable set --repo sonim1/UpdateBar VERSION_GITHUB_APP_ID --body "4403130"' \
-  'gh secret set --repo sonim1/UpdateBar VERSION_GITHUB_APP_PRIVATE_KEY < /path/to/github-app-private-key.pem' \
-  'gh variable set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_ID --body "4403130"' \
-  'gh secret set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_PRIVATE_KEY < /path/to/github-app-private-key.pem'; do
+  'gh variable set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_ID' \
+  'gh secret set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_PRIVATE_KEY'; do
   if ! grep -Fq "$direct_setup_command" "$README_FILE"; then
-    echo "README must document direct GitHub App setup: $direct_setup_command" >&2
+    echo "README must document release-environment tap credential setup: $direct_setup_command" >&2
     exit 1
   fi
 done
 
-# shellcheck disable=SC2016 # Literal Markdown backticks are intentional.
-for shared_app_phrase in \
-  'sonim1-homebrew-release' \
-  '`sonim1/UpdateBar`' \
-  '`sonim1/switchtab`' \
-  '`sonim1/homebrew-tap`'; do
-  if ! grep -Fq "$shared_app_phrase" "$README_FILE"; then
-    echo "README must document shared GitHub App scope: $shared_app_phrase" >&2
-    exit 1
-  fi
-done
-
-if grep -Fq 'install it only on' "$README_FILE"; then
-  echo "README must not claim the shared GitHub App is tap-only" >&2
+if grep -Eq 'gh (secret|variable) set .*VERSION_GITHUB_APP_' "$README_FILE"; then
+  echo "README must not request release credentials for pull request CI" >&2
   exit 1
 fi
 

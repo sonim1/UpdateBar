@@ -17,6 +17,7 @@ concurrency:
 jobs:
   deploy:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    environment: landing-production
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -31,6 +32,9 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
+
+      - name: Install locked deployment tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Validate landing contract
         run: bash Scripts/landing-contract-test.sh
@@ -49,12 +53,11 @@ jobs:
           printf 'sha=%s\n' "$source_sha" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: 4.151.0
-          command: pages deploy docs --project-name=updatebar-landing --branch=main --commit-hash=${{ steps.source.outputs.sha }} --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: node_modules/.bin/wrangler pages deploy docs --project-name=updatebar-landing --branch=main --commit-hash="$SOURCE_SHA" --commit-dirty=true
 
       - name: Verify production
         env:

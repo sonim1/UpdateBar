@@ -1030,6 +1030,7 @@ final class DocumentationSnapshotTests: XCTestCase {
             XCTAssertTrue(document.contains("shasum"))
             XCTAssertTrue(document.contains("sha256sum"))
             XCTAssertTrue(document.contains("checksum"))
+            XCTAssertTrue(document.contains("OpenSSL"))
         }
     }
 

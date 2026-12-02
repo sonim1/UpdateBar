@@ -74,8 +74,12 @@ curl -fsSL https://raw.githubusercontent.com/sonim1/UpdateBar/main/Scripts/insta
 Replace `vX.Y.Z` with a published release tag.
 
 Set `UPDATEBAR_INSTALL_PREFIX` when installing outside `~/.local/bin`.
-The installer uses `curl`, `tar`, and `install`, then verifies the downloaded
-archive with `shasum` or `sha256sum` against the release checksum.
+The installer downloads with `curl`, checks the requested tag and platform,
+and verifies the archive with `shasum` or `sha256sum` before extraction with `tar`. Signed CLI releases include a `.sha256.sig` file; OpenSSL
+verifies it against the public key embedded in the installer. Version 0.6.37
+uses the two pinned checksums from its [release verification](releases/0.6.37-verification.md).
+Earlier unsigned versions can be built from source. Keep your installer source
+trusted, since it contains the verification key.
 
 Upgrade by rerunning the installer. The default installs the latest GitHub
 Release:

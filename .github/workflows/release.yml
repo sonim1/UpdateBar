@@ -1,9 +1,6 @@
 name: Release
 
 "on":
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
@@ -21,12 +18,13 @@ concurrency:
 
 jobs:
   provenance:
+    if: ${{ github.ref_type == 'tag' && github.ref_name == inputs.tag }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     env:
-      RELEASE_TAG: "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+      RELEASE_TAG: "${{ inputs.tag }}"
     outputs:
       release_commit: "${{ steps.provenance.outputs.release_commit }}"
     steps:
@@ -241,7 +239,7 @@ jobs:
     permissions:
       contents: read
     env:
-      RELEASE_TAG: "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+      RELEASE_TAG: "${{ inputs.tag }}"
       NOTARYTOOL_KEYCHAIN_PROFILE: updatebar-notary
     steps:
       - name: Checkout verified release commit
@@ -461,6 +459,12 @@ jobs:
           UPDATE_DOMAIN: updates.updatebar.royjen.com
         run: Scripts/generate-appcast.sh
 
+      - name: Sign CLI checksums
+        shell: bash
+        env:
+          CLI_CHECKSUM_PRIVATE_KEY: ${{ secrets.CLI_CHECKSUM_PRIVATE_KEY }}
+        run: bash Scripts/sign-cli-checksums.sh "$RELEASE_TAG"
+
       - name: Generate release manifest
         shell: bash
         run: Scripts/generate-release-manifest.sh "$RELEASE_TAG"
@@ -485,8 +489,8 @@ jobs:
             exit 66
           fi
           mkdir -p release-bundle/dist/updates
-          cp "dist/$mac_name" "dist/$mac_name.sha256" \
-            "dist/$linux_name" "dist/$linux_name.sha256" \
+          cp "dist/$mac_name" "dist/$mac_name.sha256" "dist/$mac_name.sha256.sig" \
+            "dist/$linux_name" "dist/$linux_name.sha256" "dist/$linux_name.sha256.sig" \
             "dist/$dmg_name" "dist/$dmg_name.sha256" \
             dist/release-manifest.json release-bundle/dist/
           cp "dist/updates/$dmg_name" "dist/updates/$dmg_name.sha256" \
@@ -496,8 +500,8 @@ jobs:
             cd release-bundle
             bundle_files=(
               release-commit.txt
-              "dist/$mac_name" "dist/$mac_name.sha256"
-              "dist/$linux_name" "dist/$linux_name.sha256"
+              "dist/$mac_name" "dist/$mac_name.sha256" "dist/$mac_name.sha256.sig"
+              "dist/$linux_name" "dist/$linux_name.sha256" "dist/$linux_name.sha256.sig"
               "dist/$dmg_name" "dist/$dmg_name.sha256"
               dist/release-manifest.json
               "dist/updates/$dmg_name" "dist/updates/$dmg_name.sha256"
@@ -552,7 +556,7 @@ jobs:
     permissions:
       contents: write
     env:
-      RELEASE_TAG: "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+      RELEASE_TAG: "${{ inputs.tag }}"
     steps:
       - name: Checkout verified release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -605,8 +609,8 @@ jobs:
           dmg_name="UpdateBar-${version}-macos-arm64.dmg"
           expected_files=(
             release-commit.txt bundle-sha256.txt
-            "dist/$mac_name" "dist/$mac_name.sha256"
-            "dist/$linux_name" "dist/$linux_name.sha256"
+            "dist/$mac_name" "dist/$mac_name.sha256" "dist/$mac_name.sha256.sig"
+            "dist/$linux_name" "dist/$linux_name.sha256" "dist/$linux_name.sha256.sig"
             "dist/$dmg_name" "dist/$dmg_name.sha256"
             dist/release-manifest.json
             "dist/updates/$dmg_name" "dist/updates/$dmg_name.sha256"
@@ -646,8 +650,8 @@ jobs:
           fi
           checksum_files=(
             release-commit.txt
-            "dist/$mac_name" "dist/$mac_name.sha256"
-            "dist/$linux_name" "dist/$linux_name.sha256"
+            "dist/$mac_name" "dist/$mac_name.sha256" "dist/$mac_name.sha256.sig"
+            "dist/$linux_name" "dist/$linux_name.sha256" "dist/$linux_name.sha256.sig"
             "dist/$dmg_name" "dist/$dmg_name.sha256"
             dist/release-manifest.json
             "dist/updates/$dmg_name" "dist/updates/$dmg_name.sha256"
@@ -701,7 +705,7 @@ jobs:
     permissions:
       contents: read
     env:
-      RELEASE_TAG: "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+      RELEASE_TAG: "${{ inputs.tag }}"
     steps:
       - name: Checkout verified release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

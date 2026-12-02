@@ -5,8 +5,10 @@ contracts and recovery procedures live in [release.md](release.md).
 
 ## Normal release
 
-1. Merge a release-relevant change into `main` with a new `version.env` version
-   and matching `CHANGELOG.md` entry.
+1. Commit the change and its `## Unreleased` notes. Run
+   `bash Scripts/prepare-pr-version.sh origin/main HEAD patch` (use `minor`
+   or `major` for the corresponding PR label), then commit and push the generated
+   files. Merge after CI validates the candidate.
 2. The `Automatic Release` workflow validates that the version strictly
    increases, creates the exact annotated `v<version>` tag, and dispatches the
    tag-specific `release.yml` workflow.
@@ -20,7 +22,7 @@ Do not move or recreate an existing release tag.
 ## Release inputs
 
 The protected `release` environment supplies Apple signing/notarization,
-Sparkle, Cloudflare R2, and optional Homebrew notification credentials. Keep
+Sparkle, the CLI checksum signing key, Cloudflare R2, and optional Homebrew notification credentials. Keep
 `.env.release.local` local-only and never commit certificates, private keys,
 or decoded secret exports.
 

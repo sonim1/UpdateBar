@@ -32,6 +32,11 @@ FIXTURES="$TMP_DIR/fixtures"
 PAYLOAD="$TMP_DIR/payload"
 FAKE_BIN="$TMP_DIR/bin"
 mkdir -p "$FIXTURES" "$PAYLOAD" "$FAKE_BIN"
+bash Scripts/cli-signing-test-fixture.sh "$TMP_DIR"
+sign_checksum() {
+  openssl dgst -sha256 -sign "$TMP_DIR/fixture-private.pem" \
+    -out "$FIXTURES/$ASSET_NAME.sha256.sig" "$FIXTURES/$ASSET_NAME.sha256"
+}
 
 cat > "$PAYLOAD/updatebar" <<'SH'
 #!/usr/bin/env sh
@@ -46,7 +51,7 @@ SH
 chmod 755 "$FAKE_BIN/gzip"
 
 ASSET_NAME="updatebar-9.9.9-${PLATFORM}-${ARCH}.tar.gz"
-ASSET_URL="https://example.test/releases/${ASSET_NAME}"
+ASSET_URL="https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/${ASSET_NAME}"
 tar -cf "$FIXTURES/$ASSET_NAME" -C "$PAYLOAD" updatebar
 
 if command -v shasum >/dev/null 2>&1; then
@@ -56,12 +61,14 @@ else
 fi
 printf '%s  %s\n' "$SHA" "$ASSET_NAME" > "$FIXTURES/${ASSET_NAME}.sha256"
 
+sign_checksum
+
 cat > "$FIXTURES/release.json" <<JSON
 {
   "tag_name": "v9.9.9",
   "assets": [
-    { "browser_download_url": "https://example.test/releases/UpdateBar-9.9.9-${PLATFORM}-${ARCH}.app.tar.gz" },
-    { "browser_download_url": "https://example.test/releases/updatebar-9.9.9-${PLATFORM}-unsupported.tar.gz" },
+    { "browser_download_url": "https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/UpdateBar-9.9.9-${PLATFORM}-${ARCH}.app.tar.gz" },
+    { "browser_download_url": "https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/updatebar-9.9.9-${PLATFORM}-unsupported.tar.gz" },
     { "browser_download_url": "${ASSET_URL}" }
   ]
 }
@@ -97,10 +104,10 @@ case "$url" in
   https://api.github.com/repos/sonim1/UpdateBar/releases/tags/v9.9.9)
     file="$fixtures/release.json"
     ;;
-  https://example.test/releases/updatebar-9.9.9-*.tar.gz)
+  https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/updatebar-9.9.9-*.tar.gz)
     file="$fixtures/${url##*/}"
     ;;
-  https://example.test/releases/updatebar-9.9.9-*.tar.gz.sha256)
+  https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/updatebar-9.9.9-*.tar.gz.sha256|https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/updatebar-9.9.9-*.tar.gz.sha256.sig)
     file="$fixtures/${url##*/}"
     ;;
   *)
@@ -151,14 +158,14 @@ run_install() {
       UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
       UPDATEBAR_INSTALL_PREFIX="$prefix" \
       UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-      bash Scripts/install-release.sh "$tag" > "$output"
+      bash "$TMP_DIR/install-release.sh" "$tag" > "$output"
   else
     env \
       PATH="$FAKE_BIN:$PATH" \
       UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
       UPDATEBAR_INSTALL_PREFIX="$prefix" \
       UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-      bash Scripts/install-release.sh > "$output"
+      bash "$TMP_DIR/install-release.sh" > "$output"
   fi
 
   assert_installed "$prefix" "$output"
@@ -175,14 +182,14 @@ run_piped_install() {
       UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
       UPDATEBAR_INSTALL_PREFIX="$prefix" \
       UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-      bash -s -- "$tag" < Scripts/install-release.sh > "$output"
+      bash -s -- "$tag" < "$TMP_DIR/install-release.sh" > "$output"
   else
     env \
       PATH="$FAKE_BIN:$PATH" \
       UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
       UPDATEBAR_INSTALL_PREFIX="$prefix" \
       UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-      bash < Scripts/install-release.sh > "$output"
+      bash < "$TMP_DIR/install-release.sh" > "$output"
   fi
 
   assert_installed "$prefix" "$output"
@@ -205,7 +212,7 @@ JSON
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-release-api-error" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_release" "$FIXTURES/release.json"
@@ -243,7 +250,7 @@ run_release_metadata_download_failure_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-release-metadata-download-failure" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_release" "$FIXTURES/release.json"
@@ -268,7 +275,7 @@ run_missing_prebuilt_asset_fails_with_source_hint() {
 {
   "tag_name": "v9.9.9",
   "assets": [
-    { "browser_download_url": "https://example.test/releases/updatebar-9.9.9-${PLATFORM}-unsupported.tar.gz" }
+    { "browser_download_url": "https://github.com/sonim1/UpdateBar/releases/download/v9.9.9/updatebar-9.9.9-${PLATFORM}-unsupported.tar.gz" }
   ]
 }
 JSON
@@ -279,7 +286,7 @@ JSON
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-missing-prebuilt" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_release" "$FIXTURES/release.json"
@@ -317,7 +324,7 @@ run_archive_download_failure_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-archive-download-failure" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_archive" "$FIXTURES/$ASSET_NAME"
@@ -345,7 +352,7 @@ run_checksum_download_failure_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-checksum-download-failure" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_checksum" "$FIXTURES/${ASSET_NAME}.sha256"
@@ -366,7 +373,7 @@ run_missing_checksum_tool_fails_clearly() {
   local limited_bin="$TMP_DIR/no-checksum-bin"
   local output="$TMP_DIR/install-no-checksum.out"
   mkdir -p "$limited_bin"
-  for tool in awk bash cat cp grep install mkdir mktemp rm tar uname; do
+  for tool in awk bash cat cp grep install mkdir mktemp rm tar uname cmp openssl; do
     ln -sf "$(command -v "$tool")" "$limited_bin/$tool"
   done
   cp "$FAKE_BIN/curl" "$limited_bin/curl"
@@ -380,7 +387,7 @@ run_missing_checksum_tool_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-no-checksum" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    /bin/bash Scripts/install-release.sh > "$output" 2>&1
+    /bin/bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
 
@@ -414,7 +421,7 @@ run_missing_required_tool_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-no-awk" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    /bin/bash Scripts/install-release.sh > "$output" 2>&1
+    /bin/bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
 
@@ -439,7 +446,7 @@ run_missing_gzip_fails_clearly() {
   local limited_bin="$TMP_DIR/no-gzip-bin"
   local output="$TMP_DIR/install-no-gzip.out"
   mkdir -p "$limited_bin"
-  for tool in awk bash cat cp grep install mkdir mktemp rm tar uname; do
+  for tool in awk bash cat cp grep install mkdir mktemp rm tar uname cmp openssl; do
     ln -sf "$(command -v "$tool")" "$limited_bin/$tool"
   done
   cp "$FAKE_BIN/curl" "$limited_bin/curl"
@@ -451,7 +458,7 @@ run_missing_gzip_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-no-gzip" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    /bin/bash Scripts/install-release.sh > "$output" 2>&1
+    /bin/bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
 
@@ -477,7 +484,7 @@ run_without_cat_still_installs() {
   local prefix="$TMP_DIR/install-no-cat"
   local output="$TMP_DIR/install-no-cat.out"
   mkdir -p "$limited_bin"
-  for tool in awk bash cp grep install mkdir mktemp rm tar uname; do
+  for tool in awk bash cp grep install mkdir mktemp rm tar uname cmp openssl; do
     ln -sf "$(command -v "$tool")" "$limited_bin/$tool"
   done
   if command -v shasum >/dev/null 2>&1; then
@@ -495,7 +502,7 @@ run_without_cat_still_installs() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$prefix" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    /bin/bash Scripts/install-release.sh > "$output"
+    /bin/bash "$TMP_DIR/install-release.sh" > "$output"
 
   assert_installed "$prefix" "$output"
 }
@@ -510,7 +517,7 @@ run_invalid_checksum_file_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-invalid-checksum" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
 
@@ -542,6 +549,7 @@ run_corrupt_archive_fails_clearly() {
     corrupt_sha="$(sha256sum "$FIXTURES/$ASSET_NAME" | awk '{print $1}')"
   fi
   printf '%s  %s\n' "$corrupt_sha" "$ASSET_NAME" > "$FIXTURES/${ASSET_NAME}.sha256"
+  sign_checksum
 
   set +e
   env \
@@ -549,7 +557,7 @@ run_corrupt_archive_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-corrupt-archive" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
   mv "$saved_archive" "$FIXTURES/$ASSET_NAME"
@@ -582,6 +590,7 @@ run_missing_archive_binary_fails_clearly() {
     SHA="$(sha256sum "$FIXTURES/$ASSET_NAME" | awk '{print $1}')"
   fi
   printf '%s  %s\n' "$SHA" "$ASSET_NAME" > "$FIXTURES/${ASSET_NAME}.sha256"
+  sign_checksum
 
   set +e
   env \
@@ -589,7 +598,7 @@ run_missing_archive_binary_fails_clearly() {
     UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
     UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/install-missing-binary" \
     UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
-    bash Scripts/install-release.sh > "$output" 2>&1
+    bash "$TMP_DIR/install-release.sh" > "$output" 2>&1
   local rc=$?
   set -e
 
@@ -604,6 +613,34 @@ run_missing_archive_binary_fails_clearly() {
     exit 1
   fi
 }
+
+assert_rejected() {
+  local expected="$1"
+  if PATH="$FAKE_BIN:$PATH" UPDATEBAR_FAKE_RELEASE_FIXTURES="$FIXTURES" \
+    UPDATEBAR_INSTALL_PREFIX="$TMP_DIR/rejected" UPDATEBAR_GITHUB_REPO="sonim1/UpdateBar" \
+    bash "$TMP_DIR/install-release.sh" v9.9.9 >"$TMP_DIR/rejection" 2>&1; then
+    echo "Installer accepted fixture expected to fail: $expected" >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$TMP_DIR/rejection" || { cat "$TMP_DIR/rejection" >&2; exit 1; }
+  test ! -e "$TMP_DIR/rejected/updatebar"
+}
+
+mv "$FIXTURES/$ASSET_NAME.sha256.sig" "$TMP_DIR/valid.sig"
+assert_rejected 'No release signature is available'
+printf 'invalid fixture signature' >"$FIXTURES/$ASSET_NAME.sha256.sig"
+assert_rejected 'Invalid release signature'
+mv "$TMP_DIR/valid.sig" "$FIXTURES/$ASSET_NAME.sha256.sig"
+cp "$FIXTURES/$ASSET_NAME.sha256" "$TMP_DIR/valid.checksum"
+printf '%s  %s\n' "$SHA" 'other-platform.tar.gz' >"$FIXTURES/$ASSET_NAME.sha256"
+sign_checksum
+assert_rejected 'does not identify the requested archive'
+mv "$TMP_DIR/valid.checksum" "$FIXTURES/$ASSET_NAME.sha256"
+sign_checksum
+cp "$FIXTURES/release.json" "$TMP_DIR/valid.release"
+sed 's/"tag_name": "v9.9.9"/"tag_name": "v9.9.8"/' "$TMP_DIR/valid.release" > "$FIXTURES/release.json"
+assert_rejected 'does not match the requested version'
+mv "$TMP_DIR/valid.release" "$FIXTURES/release.json"
 
 run_install "" "$TMP_DIR/install-latest"
 run_install "v9.9.9" "$TMP_DIR/install-tag"

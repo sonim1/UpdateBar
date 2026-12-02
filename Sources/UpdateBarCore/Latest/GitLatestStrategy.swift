@@ -13,11 +13,21 @@ public struct GitLatestStrategy: LatestStrategy {
     }
 
     public func latest(for recipe: Recipe, context: LatestContext) throws -> String {
+        if context.requireHTTPSSource {
+            guard recipe.source.ref.lowercased().hasPrefix("https://"),
+                URLComponents(string: recipe.source.ref)?.host?.isEmpty == false
+            else {
+                throw LatestError.invalidSource("Git source requires HTTPS")
+            }
+        }
+        // Constrain Git itself so a remote helper or URL rewrite cannot select another transport.
+        let protocols = context.requireHTTPSSource ? "https" : "https:http:ssh:git:file"
+        let git = "GIT_ALLOW_PROTOCOL=\(protocols) git -c http.followRedirects=false"
         switch mode {
         case .head:
             let branch = recipe.source.branch ?? "HEAD"
             let command = [
-                "git",
+                git,
                 "ls-remote",
                 "--",
                 ShellQuote.single(recipe.source.ref),
@@ -39,7 +49,7 @@ public struct GitLatestStrategy: LatestStrategy {
             return head
         case .tags:
             let command =
-                "git ls-remote --tags -- \(ShellQuote.single(recipe.source.ref))"
+                "\(git) ls-remote --tags -- \(ShellQuote.single(recipe.source.ref))"
             let result = try context.commandRunner.run(
                 ShellCommand(command: command, cwd: nil),
                 policy: ExecutionPolicy(timeout: 60, maxOutputBytes: 128 * 1024)

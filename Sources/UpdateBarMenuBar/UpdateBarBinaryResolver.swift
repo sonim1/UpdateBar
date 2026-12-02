@@ -44,7 +44,7 @@ public struct UpdateBarBinaryResolver {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         configuredPath: String? = nil,
         bundledDirectory: URL? = nil,
-        developmentRoot: URL? = URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
+        developmentRoot: URL? = nil,
         defaultPathEntries: [String] = ["/opt/homebrew/bin", "/usr/local/bin"]
     ) throws -> UpdateBarBinaryResolution {
         if let resolution = try explicitPath(environment["UPDATEBAR_BIN"], source: .updateBarBin) {

@@ -56,8 +56,8 @@ if [[ "$SKIP_SPARKLE_SIGNATURE_VERIFICATION" != "1" ]]; then
 fi
 [[ -x "$PUBLISH_UPDATE_SCRIPT" ]] || fail "Publish-update script is unavailable: $PUBLISH_UPDATE_SCRIPT" 66
 [[ -d "$DIST" && ! -L "$DIST" && -d "$UPDATE_DIR" && ! -L "$UPDATE_DIR" ]] || fail 'Release artifact directories are missing or unsafe' 66
-regular "$DIST/$MAC_NAME"; regular "$DIST/$MAC_NAME.sha256"
-regular "$DIST/$LINUX_NAME"; regular "$DIST/$LINUX_NAME.sha256"
+regular "$DIST/$MAC_NAME"; regular "$DIST/$MAC_NAME.sha256"; regular "$DIST/$MAC_NAME.sha256.sig"
+regular "$DIST/$LINUX_NAME"; regular "$DIST/$LINUX_NAME.sha256"; regular "$DIST/$LINUX_NAME.sha256.sig"
 regular "$DIST/$DMG_NAME"; regular "$DIST/$DMG_NAME.sha256"
 regular "$UPDATE_DIR/$DMG_NAME"; regular "$UPDATE_DIR/$DMG_NAME.sha256"
 regular "$UPDATE_DIR/$APPCAST_NAME"; regular "$DIST/$MANIFEST_NAME"
@@ -92,12 +92,12 @@ cleanup(){
 trap cleanup EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/updatebar-publish-release.XXXXXX")" || exit $?
 SNAP="$TMP/assets"; mkdir "$SNAP" || exit $?
-asset_names=("$MAC_NAME" "$MAC_NAME.sha256" "$LINUX_NAME" "$LINUX_NAME.sha256" "$DMG_NAME" "$DMG_NAME.sha256" "$APPCAST_NAME" "$MANIFEST_NAME")
-original_paths=("$DIST/$MAC_NAME" "$DIST/$MAC_NAME.sha256" "$DIST/$LINUX_NAME" "$DIST/$LINUX_NAME.sha256" "$DIST/$DMG_NAME" "$DIST/$DMG_NAME.sha256" "$UPDATE_DIR/$APPCAST_NAME" "$DIST/$MANIFEST_NAME")
+asset_names=("$MAC_NAME" "$MAC_NAME.sha256" "$MAC_NAME.sha256.sig" "$LINUX_NAME" "$LINUX_NAME.sha256" "$LINUX_NAME.sha256.sig" "$DMG_NAME" "$DMG_NAME.sha256" "$APPCAST_NAME" "$MANIFEST_NAME")
+original_paths=("$DIST/$MAC_NAME" "$DIST/$MAC_NAME.sha256" "$DIST/$MAC_NAME.sha256.sig" "$DIST/$LINUX_NAME" "$DIST/$LINUX_NAME.sha256" "$DIST/$LINUX_NAME.sha256.sig" "$DIST/$DMG_NAME" "$DIST/$DMG_NAME.sha256" "$UPDATE_DIR/$APPCAST_NAME" "$DIST/$MANIFEST_NAME")
 
 copy_snapshot(){ local source="$1" name="$2"; /bin/cp -p "$source" "$SNAP/$name" || exit $?; regular "$SNAP/$name"; }
-copy_snapshot "$DIST/$MAC_NAME" "$MAC_NAME"; copy_snapshot "$DIST/$MAC_NAME.sha256" "$MAC_NAME.sha256"
-copy_snapshot "$DIST/$LINUX_NAME" "$LINUX_NAME"; copy_snapshot "$DIST/$LINUX_NAME.sha256" "$LINUX_NAME.sha256"
+copy_snapshot "$DIST/$MAC_NAME" "$MAC_NAME"; copy_snapshot "$DIST/$MAC_NAME.sha256" "$MAC_NAME.sha256"; copy_snapshot "$DIST/$MAC_NAME.sha256.sig" "$MAC_NAME.sha256.sig"
+copy_snapshot "$DIST/$LINUX_NAME" "$LINUX_NAME"; copy_snapshot "$DIST/$LINUX_NAME.sha256" "$LINUX_NAME.sha256"; copy_snapshot "$DIST/$LINUX_NAME.sha256.sig" "$LINUX_NAME.sha256.sig"
 copy_snapshot "$DIST/$DMG_NAME" "$DMG_NAME"; copy_snapshot "$DIST/$DMG_NAME.sha256" "$DMG_NAME.sha256"
 copy_snapshot "$UPDATE_DIR/$APPCAST_NAME" "$APPCAST_NAME"; copy_snapshot "$DIST/$MANIFEST_NAME" "$MANIFEST_NAME"
 verify_source_binding(){ local i status; i=0; while [[ "$i" -lt "${#asset_names[@]}" ]]; do if "$CMP_BIN" -s "${original_paths[$i]}" "$SNAP/${asset_names[$i]}"; then :; else status=$?; [[ "$status" == 1 ]] && fail "Release input changed while creating the snapshot: ${asset_names[$i]}" 64; exit "$status"; fi; i=$((i+1)); done; }
@@ -134,6 +134,13 @@ verify_checksum(){
   printf '%s' "$actual"
 }
 MAC_SHA="$(verify_checksum "$MAC_NAME")"; verify_checksum "$LINUX_NAME" >/dev/null; DMG_SHA="$(verify_checksum "$DMG_NAME")"
+bash "$ROOT/Scripts/install-release.sh" --print-checksum-key > "$TMP/cli-public.pem"
+for archive in "$MAC_NAME" "$LINUX_NAME"; do
+  if ! openssl dgst -sha256 -verify "$TMP/cli-public.pem" \
+    -signature "$SNAP/$archive.sha256.sig" "$SNAP/$archive.sha256" >/dev/null; then
+    fail "Invalid CLI release signature for $archive" 66
+  fi
+done
 DMG_SIZE="$(file_size "$SNAP/$DMG_NAME")" || fail 'Snapshot DMG is missing or unsafe' 66
 
 if APPCAST_SIGNATURE="$($RUBY_BIN -rrexml/document -rbase64 -e '

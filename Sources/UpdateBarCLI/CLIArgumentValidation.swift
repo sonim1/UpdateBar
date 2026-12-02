@@ -305,7 +305,8 @@ extension UpdateBar {
 
     private static let jsonOutputUsage = [
         "add": "updatebar add --json",
-        "approve": "updatebar approve <id> --field <field> --json",
+        "approve":
+            "updatebar approve <id> --field <field> --expected-fingerprint <fingerprint> --json",
         "approvals": "updatebar approvals <id> --json",
         "background install": "updatebar background install --yes --json",
         "background status": "updatebar background status --json",

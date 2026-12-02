@@ -6,7 +6,7 @@ name: Automatic Release
       - main
 
 permissions:
-  contents: write
+  contents: read
   actions: write
 
 concurrency:
@@ -16,10 +16,11 @@ concurrency:
 
 jobs:
   automatic-release:
+    environment: release-tagging
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       actions: write
     steps:
       - name: Checkout pushed commit
@@ -27,7 +28,7 @@ jobs:
         with:
           ref: "${{ github.sha }}"
           fetch-depth: 0
-          token: "${{ github.token }}"
+          ssh-key: "${{ secrets.RELEASE_TAG_DEPLOY_KEY }}"
           persist-credentials: true
 
       - name: Verify pushed commit

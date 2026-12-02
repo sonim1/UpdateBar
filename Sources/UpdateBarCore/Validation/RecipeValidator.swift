@@ -225,6 +225,9 @@ public enum RecipeValidator {
     }
 
     private static func validateRegex(_ pattern: String, path: String) -> [String] {
+        guard pattern.utf8.count <= VersionInput.maximumPatternBytes else {
+            return ["\(path): \(VersionInput.LimitError.patternTooLong)"]
+        }
         do {
             let regex = try NSRegularExpression(pattern: pattern)
             guard regex.numberOfCaptureGroups == 1 else {

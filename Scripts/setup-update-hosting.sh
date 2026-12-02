@@ -68,7 +68,7 @@ run() {
 }
 
 version="$(run --version)" || exit $?
-[[ "$version" == 4.112.0 ]] || { echo "Wrangler 4.112.0 is required, got $version" >&2; exit 64; }
+[[ "$version" == 4.170.0 ]] || { echo "Wrangler 4.170.0 is required, got $version" >&2; exit 64; }
 if whoami="$(run whoami --json)"; then :; else status=$?; printf '%s\n' "$whoami" >&2; exit "$status"; fi
 ruby -rjson -e 'v=JSON.parse(STDIN.read); a=v["accounts"]; id=ARGV[0]; exit(a.is_a?(Array) && a.any?{|x| x.is_a?(Hash) && x["id"]==id} ? 0 : 1)' "$ACCOUNT_ID" <<<"$whoami" || {
   echo "Wrangler authentication output is malformed or has no account" >&2; exit 1;

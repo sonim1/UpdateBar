@@ -151,11 +151,8 @@ function subprocessEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     const value = source[key];
     if (value) environment[key] = value;
   }
-  if (environment.PATH) {
-    environment.PATH = environment.PATH.split(path.delimiter)
-      .filter(entry => path.isAbsolute(entry))
-      .join(path.delimiter);
-  }
+  const directories = (environment.PATH ?? '').split(path.delimiter).filter(entry => path.isAbsolute(entry));
+  environment.PATH = directories.length ? directories.join(path.delimiter) : '/usr/bin:/bin';
   return environment;
 }
 

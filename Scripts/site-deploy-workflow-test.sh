@@ -24,6 +24,7 @@ jobs = workflow.fetch("jobs")
 raise "site deploy must contain one job" unless jobs.keys == ["deploy"]
 job = jobs.fetch("deploy")
 raise "site deploy must hard-gate main pushes" unless job["if"] == "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
+raise "site deploy must use protected Pages credentials" unless job["environment"] == "landing-production"
 raise "site deploy must use the pinned runner" unless job["runs-on"] == "ubuntu-24.04"
 raise "site deploy job permissions must be read-only" unless job["permissions"] == { "contents" => "read" }
 
@@ -31,6 +32,7 @@ steps = job.fetch("steps")
 raise "site deploy step order changed" unless steps.map { |step| step["name"] } == [
   "Checkout main source",
   "Set up Node.js",
+  "Install locked deployment tools",
   "Validate landing contract",
   "Resolve deployment source",
   "Deploy to Cloudflare Pages",
@@ -41,7 +43,7 @@ steps.each do |step|
   raise "external actions must use full SHAs" unless step.fetch("uses").match?(/\A[^@]+@[0-9a-f]{40}\z/)
 end
 
-checkout, node, contract, marker, deploy, verify = steps
+checkout, node, install, contract, marker, deploy, verify = steps
 raise "checkout must fetch current main without persisting credentials" unless checkout == {
   "name" => "Checkout main source",
   "uses" => "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -51,6 +53,10 @@ raise "Pages deploy must use an explicit Node 24 toolchain" unless node == {
   "name" => "Set up Node.js",
   "uses" => "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
   "with" => { "node-version" => 24 },
+}
+raise "deploy must install locked tools without running lifecycle scripts" unless install == {
+  "name" => "Install locked deployment tools",
+  "run" => "npm ci --ignore-scripts --no-audit --no-fund",
 }
 raise "landing contract precheck changed" unless contract == {
   "name" => "Validate landing contract",
@@ -73,13 +79,12 @@ raise "source marker must bind the deployed commit" unless marker == {
 }
 raise "Pages deployment contract changed" unless deploy == {
   "name" => "Deploy to Cloudflare Pages",
-  "uses" => "cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0",
-  "with" => {
-    "apiToken" => "${{ secrets.CLOUDFLARE_API_TOKEN }}",
-    "accountId" => "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
-    "wranglerVersion" => "4.151.0",
-    "command" => "pages deploy docs --project-name=updatebar-landing --branch=main --commit-hash=${{ steps.source.outputs.sha }} --commit-dirty=true",
+  "env" => {
+    "CLOUDFLARE_API_TOKEN" => "${{ secrets.CLOUDFLARE_API_TOKEN }}",
+    "CLOUDFLARE_ACCOUNT_ID" => "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+    "SOURCE_SHA" => "${{ steps.source.outputs.sha }}",
   },
+  "run" => 'node_modules/.bin/wrangler pages deploy docs --project-name=updatebar-landing --branch=main --commit-hash="$SOURCE_SHA" --commit-dirty=true',
 }
 raise "production verification changed" unless verify == {
   "name" => "Verify production",
