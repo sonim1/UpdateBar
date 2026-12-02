@@ -19,6 +19,8 @@
   concurrent state changes when saving results.
 - Show honest empty-inventory and last-check states, expose Scan & Add directly
   in the empty menu, and explain invalid settings before saving.
+- Restore standard text editing shortcuts in native input fields, including
+  Select All, Cut, Copy, and Paste.
 - Correct generated TUI recipe validation commands and label stored history clearly.
 
 ### Changed

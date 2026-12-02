@@ -44,6 +44,7 @@ Ownership: `MenuBarStatusFormatter.swift`, `MenuBarMenuModel.swift`, `SettingsVi
 - [x] Change the existing summary/menu builder only for the empty state, preserving busy-state restrictions and established menu identifiers.
 - [x] Add controller/view-model tests for unchanged, invalid and valid pending settings. Unchanged saves perform no I/O or refresh callback; invalid cache durations show an inline explanation and disable Save; valid edits call the config transaction API.
 - [x] Keep compact-window Save/Reload visibility, keyboard access, sidebar unsaved-edit behavior and explicit Settings-menu reload semantics.
+- [x] Restore standard Edit menu responder actions after packaged UI evidence reproduced Command-A appending input instead of selecting the existing value. Keep the failing packaged scenario and assert the exact replacement text.
 - [ ] Verify actual production controllers in an isolated native QA host, and require the packaged app UI suite in macOS CI.
 
 ## Task 4: Native refresh work

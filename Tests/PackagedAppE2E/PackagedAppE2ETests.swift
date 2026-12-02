@@ -23,12 +23,14 @@ final class PackagedAppE2ETests: XCTestCase {
         click(interval)
         interval.typeKey("a", modifierFlags: .command)
         interval.typeText("invalid")
+        XCTAssertEqual(interval.value as? String, "invalid")
         XCTAssertTrue(
             fixture.app.staticTexts["settings-validation-message"].waitForExistence(timeout: 10))
         XCTAssertFalse(save.isEnabled)
         fixture.capture("settings-invalid-duration")
         interval.typeKey("a", modifierFlags: .command)
         interval.typeText("30m")
+        XCTAssertEqual(interval.value as? String, "30m")
         click(save)
         try fixture.wait("saved valid cache duration") {
             try fixture.configValue("refresh.interval") == "30m"
