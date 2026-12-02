@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.38 - 2026-12-02
+
 ### Security
 
 - Preserve command text during CLI approval review and bind suggested approvals to the reviewed fingerprint.
