@@ -12,6 +12,22 @@ final class DashboardModelTests: XCTestCase {
     // 2026-07-10T12:00:00Z
     private let now = Date(timeIntervalSince1970: 1_783_080_000)
 
+    func testSnapshotGenerationDoesNotPretendAnEmptyRegistryWasChecked() {
+        let summary = DashboardModel(calendar: calendar).summary(
+            snapshot: snapshot(outdated: 0, untrusted: 0), events: [], now: now)
+
+        XCTAssertNil(summary.lastChecked)
+    }
+
+    func testLastCheckUsesRecordedCheckRatherThanSnapshotGeneration() {
+        let checkedAt = now.addingTimeInterval(-3_600)
+        let summary = DashboardModel(calendar: calendar).summary(
+            snapshot: snapshot(outdated: 0, untrusted: 0),
+            events: [HistoryEvent(event: .checkFinished, outdated: 0, at: checkedAt)], now: now)
+
+        XCTAssertEqual(summary.lastChecked, checkedAt)
+    }
+
     func testSummarizesTilesFromSnapshotAndHistory() {
         let snapshot = snapshot(outdated: 3, untrusted: 2)
         let lastUpdate = now.addingTimeInterval(-3_600)
@@ -30,7 +46,7 @@ final class DashboardModelTests: XCTestCase {
         XCTAssertEqual(summary.pendingUpdates, 3)
         XCTAssertEqual(summary.approvalsWaiting, 2)
         XCTAssertEqual(summary.lastUpdated, lastUpdate)
-        XCTAssertEqual(summary.lastChecked, snapshot.generatedAt)
+        XCTAssertEqual(summary.lastChecked, now)
     }
 
     func testBucketsSuccessfulUpdatesPerDayOldestFirst() {

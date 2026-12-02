@@ -392,6 +392,30 @@ final class UpdateBarCLIClientTests: XCTestCase {
             ])
     }
 
+    func testPartialConfigUpdateWritesOnlyRequestedKey() throws {
+        let runner = SequencedRecordingRunner(results: [
+            CommandResult(
+                exitCode: 0,
+                stdout:
+                    #"{"refresh":{"interval":"6h"},"security":{"require_https_source":true},"update":{"max_concurrent":8}}"#,
+                stderr: ""),
+            CommandResult(
+                exitCode: 0, stdout: #"{"key":"schedule.mode","value":"off"}"#, stderr: ""),
+            CommandResult(
+                exitCode: 0, stdout: #"{"key":"schedule.time","value":"09:00"}"#, stderr: ""),
+            CommandResult(exitCode: 0, stdout: "{}", stderr: ""),
+        ])
+        let client = UpdateBarCLIClient(executablePath: "/tmp/updatebar", runner: runner)
+
+        let config = try client.updateConfig(["refresh.interval": "30m"])
+
+        XCTAssertEqual(config.update.maxConcurrent, 8)
+        XCTAssertEqual(config.refresh.interval, Duration(minutes: 30))
+        XCTAssertEqual(
+            runner.calls.last?.arguments, ["config", "set", "refresh.interval", "30m", "--json"])
+        XCTAssertEqual(runner.calls.count, 4)
+    }
+
     func testSaveConfigUpdatesOnlyChangedConcurrency() throws {
         let runner = SequencedRecordingRunner(results: [
             CommandResult(

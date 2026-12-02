@@ -125,6 +125,21 @@ public struct UpdateBarCLIClient: Sendable {
         try loadConfigWithScheduleSupport().config
     }
 
+    public func updateConfig(_ changes: [String: String]) throws -> Config {
+        let current = try loadConfigWithScheduleSupport()
+        var config = current.config
+        for (key, value) in changes { try config.set(key, value: value) }
+        if !current.scheduleSupported, config.schedule != current.config.schedule {
+            throw UpdateBarCLIClientError.unsupportedScheduleConfiguration
+        }
+        for (key, value) in changes.sorted(by: { $0.key < $1.key })
+        where current.config.get(key) != value {
+            let result = try run(arguments: ["config", "set", key, value, "--json"])
+            try ensureSuccess(result, allowedExitCodes: [0])
+        }
+        return config
+    }
+
     public func saveConfig(_ config: Config) throws {
         let current = try loadConfigWithScheduleSupport()
         if !current.scheduleSupported, config.schedule != current.config.schedule {

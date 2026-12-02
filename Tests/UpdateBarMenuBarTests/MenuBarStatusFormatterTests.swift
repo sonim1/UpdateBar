@@ -44,7 +44,7 @@ final class MenuBarStatusFormatterTests: XCTestCase {
         let state = MenuBarStatusFormatter().makeState(from: snapshot)
 
         XCTAssertNil(state.badgeValue)
-        XCTAssertEqual(state.title, "Up to date")
+        XCTAssertEqual(state.title, "No tracked items")
         XCTAssertEqual(state.needsAttentionCount, 0)
     }
 

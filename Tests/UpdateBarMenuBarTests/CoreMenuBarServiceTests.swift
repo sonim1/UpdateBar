@@ -5,6 +5,22 @@ import UpdateBarTestSupport
 import XCTest
 
 final class CoreMenuBarServiceTests: XCTestCase {
+    func testPartialConfigUpdateRetainsUnrelatedValuesAndRejectsInvalidBatch() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AppPaths(homeDirectory: root)
+        _ = try ConfigStore(paths: paths).update(["update.max_concurrent": "8"])
+        let service: any MenuBarServicing = CoreMenuBarService(paths: paths)
+
+        let result = try service.updateConfig(["refresh.interval": "30m"])
+
+        XCTAssertEqual(result.update.maxConcurrent, 8)
+        XCTAssertEqual(result.refresh.interval, Duration(minutes: 30))
+        XCTAssertThrowsError(
+            try service.updateConfig(["refresh.interval": "1h", "schedule.time": "25:00"]))
+        XCTAssertEqual(try service.loadConfig(), result)
+    }
+
     private let now = Date(timeIntervalSince1970: 1_800)
 
     func testScheduledModesCheckBeforeUpdatingAndRespectApprovals() throws {

@@ -10,6 +10,11 @@ public struct MenuBarState: Equatable {
     public var okItems: [StatusItem]
     public var allItems: [StatusItem]
 
+    public var isEmpty: Bool {
+        allItems.isEmpty && outdatedItems.isEmpty && approvalItems.isEmpty
+            && errorItems.isEmpty && okItems.isEmpty
+    }
+
     public var needsAttentionCount: Int {
         approvalItems.count + errorItems.count
     }
@@ -67,7 +72,9 @@ public struct MenuBarStatusFormatter: Sendable {
         let needsAttention = !approvals.isEmpty || !errors.isEmpty
 
         return MenuBarState(
-            title: title(updateCount: updateCount, needsAttention: needsAttention),
+            title: snapshot.items.isEmpty
+                ? "No tracked items"
+                : title(updateCount: updateCount, needsAttention: needsAttention),
             badgeValue: badgeValue(updateCount: updateCount, needsAttention: needsAttention),
             outdatedItems: outdated,
             approvalItems: approvals,
