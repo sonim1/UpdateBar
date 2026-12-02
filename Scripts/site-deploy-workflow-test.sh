@@ -51,7 +51,7 @@ raise "checkout must fetch current main without persisting credentials" unless c
 }
 raise "Pages deploy must use an explicit Node 24 toolchain" unless node == {
   "name" => "Set up Node.js",
-  "uses" => "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+  "uses" => "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
   "with" => { "node-version" => 24 },
 }
 raise "deploy must install locked tools without running lifecycle scripts" unless install == {

@@ -221,7 +221,7 @@ jobs:
             > "dist/updatebar-${ARTIFACT_LABEL}.release-marker"
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: updatebar-${{ matrix.artifact }}
           path: |
@@ -266,7 +266,7 @@ jobs:
           fi
 
       - name: Download verified CLI artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: updatebar-*
           path: dist
@@ -511,7 +511,7 @@ jobs:
           )
 
       - name: Upload immutable release bundle for failed-job retry
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: updatebar-release-${{ env.RELEASE_TAG }}
           path: release-bundle/
@@ -582,7 +582,7 @@ jobs:
           fi
 
       - name: Download immutable release bundle
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: updatebar-release-${{ env.RELEASE_TAG }}
           path: ${{ runner.temp }}/updatebar-release-bundle
@@ -732,7 +732,7 @@ jobs:
 
       - name: Create tap GitHub App token
         id: tap-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: "${{ vars.TAP_GITHUB_APP_ID }}"
           private-key: "${{ secrets.TAP_GITHUB_APP_PRIVATE_KEY }}"
