@@ -115,8 +115,9 @@ On macOS, the gate prefers `/Applications/Xcode.app` so SwiftPM can find
 curl -fsSL https://raw.githubusercontent.com/sonim1/UpdateBar/main/Scripts/install-release.sh | bash
 ```
 
-The installer uses `curl` and `tar`, then verifies the archive checksum with
-`shasum` or `sha256sum` before installing `updatebar`.
+The installer downloads with `curl`, verifies the signed checksum with OpenSSL
+and `shasum` or `sha256sum`, then extracts with `tar`. For v0.6.37 it uses a
+pinned checksum.
 
 ### Menu bar app
 

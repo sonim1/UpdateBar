@@ -122,8 +122,8 @@ Previously signed archives still require their corresponding trusted public key.
 To inspect the current public key, run
 `bash Scripts/install-release.sh --print-checksum-key`.
 
-The standalone installer authenticates the checksum for the selected version
-and platform before extracting the archive. Only the two verified 0.6.37
+The standalone installer downloads with `curl` and authenticates the checksum
+for the selected version and platform before extracting it with `tar`. Only the two verified 0.6.37
 archive hashes are pinned for the transition. The installer requires OpenSSL
 for signature verification and either `shasum` or `sha256sum` for archive
 integrity. A user requesting `latest` relies on GitHub to select the latest tag.
