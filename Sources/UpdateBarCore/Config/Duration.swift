@@ -23,16 +23,19 @@ public struct Duration: Codable, Equatable, Sendable, CustomStringConvertible {
         guard let number = Int(numberText), number > 0 else {
             throw ConfigError.invalidValue(key: "duration", value: text)
         }
+        let multiplier: Int
         switch unit {
-        case "m":
-            self.init(minutes: number)
-        case "h":
-            self.init(hours: number)
-        case "d":
-            self.init(hours: number * 24)
+        case "m": multiplier = 60
+        case "h": multiplier = 3_600
+        case "d": multiplier = 86_400
         default:
             throw ConfigError.invalidValue(key: "duration", value: text)
         }
+        let (seconds, overflow) = number.multipliedReportingOverflow(by: multiplier)
+        guard !overflow else {
+            throw ConfigError.invalidValue(key: "duration", value: text)
+        }
+        self.init(seconds: seconds)
     }
 
     public var description: String {

@@ -57,9 +57,7 @@ struct ConfigCommand: ParsableCommand {
 
         func run() throws {
             let store = ConfigStore()
-            var config = try store.loadExistingOrDefault()
-            try config.set(key, value: value)
-            try store.save(config)
+            _ = try store.update([key: value])
             if json {
                 try printJSON(ConfigSetPayload(ok: true, key: key, value: value))
             } else {
