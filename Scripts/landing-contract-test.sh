@@ -36,8 +36,10 @@ done
 grep -q 'id="install"' "$home_page"
 grep -q 'id="how-it-works"' "$home_page"
 grep -q 'class="demo-reel"' "$home_page"
-grep -q 'Every tool.' "$home_page"
-grep -q 'One update away.' "$home_page"
+grep -Fq 'href="#install">Install for Mac' "$home_page"
+grep -Fq 'href="/cli-agents/">Use the CLI' "$home_page"
+grep -Fq 'data-copy-command' "$home_page"
+grep -Fq 'type="button" hidden>Copy command</button>' "$home_page"
 grep -q 'brew install --cask sonim1/tap/updatebar-app' "$home_page"
 grep -q 'macOS 13+' "$home_page"
 grep -q 'Signed &amp; notarized' "$home_page"
@@ -135,7 +137,6 @@ test "$(grep -c '<url>' docs/sitemap.xml)" = 3
 grep -q '<meta name="robots" content="noindex">' docs/404.html
 grep -q 'Approved commands are not sandboxed.' docs/llms.txt
 
-grep -q 'Update developer tools from one trusted place.' docs/index.html
 grep -q 'Update developer tools from your Mac menu bar.' docs/macos/index.html
 grep -q 'A deterministic CLI for developers and AI agents.' docs/cli-agents/index.html
 grep -q 'updatebar guide agent' docs/cli-agents/index.html
@@ -222,7 +223,6 @@ grep -q 'demo-frame--poster' "$home_page"
 grep -q '.demo-motion-toggle:checked ~ .demo-window' "$style"
 grep -q 'animation-play-state: paused' "$style"
 grep -q -- '--surface-glass:' "$style"
-grep -q 'grid-auto-flow: dense' "$style"
 for page_path in "${pages[@]:1}"; do
   if grep -q 'demo-motion-toggle\|demo-cycle\|animation-play-state' "$page_path"; then
     echo 'audience pages must use stable product imagery without automatic demo cycling' >&2
