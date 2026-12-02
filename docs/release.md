@@ -6,7 +6,7 @@ The normal graph is:
 
 ```text
 trusted same-repo PR
-  -> automatic default patch / release:minor / release:major version prep
+  -> locally prepared version and read-only CI validation
   -> strict, up-to-date merge to current main
   -> exact annotated tag
   -> explicit release.yml dispatch
@@ -14,53 +14,52 @@ trusted same-repo PR
   -> GitHub Release + R2/Sparkle + Homebrew tap
 ```
 
-CI accepts only trusted pull requests from this repository for write-token
-version preparation. Fork, untrusted-author, and Dependabot pull requests fail
-closed; a maintainer must move an approved change to a maintainer-owned branch
-in `sonim1/UpdateBar`. Changes limited to root Markdown files, `docs/`,
-`openspec/`, and the LP-only `Scripts/landing-contract-test.sh` never prepare
-a version or publish an app release. This includes landing HTML, CSS, JavaScript,
-images, and README changes. CI and website deployment can still run.
+Commit the code changes and a nonempty entry under the canonical
+`## Unreleased` heading. With the branch up to date with `origin/main`,
+generate the default patch candidate:
 
-If app code, packaging, or another release-relevant file is included in the same
-change, normal version preparation and app release rules still apply.
+```bash
+bash Scripts/prepare-pr-version.sh origin/main HEAD patch
+```
 
-For a code or release pull request, keep nonempty notes under the canonical
-`## Unreleased` heading before the bot's first preparation. After that
-preparation, a fresh empty `## Unreleased` section is expected; the exact bot
-candidate version section (for example, `## X.Y.Z - YYYY-MM-DD`) immediately
-below it must be nonempty. The default is a patch release; `release:minor` and
-`release:major` select the other bumps. The bot updates and commits only
-`version.env`, the exact generated `Sources/UpdateBarCLI/UpdateBarVersion.swift`,
-and the changelog release entry. Do not manually bump a future version in a
-normal pull request.
+Review and commit the changes to `version.env`,
+`Sources/UpdateBarCLI/UpdateBarVersion.swift`, and `CHANGELOG.md`. The
+helper moves the release notes to the versioned section and leaves an empty
+`## Unreleased`. For `release:minor` or `release:major`, pass `minor` or
+`major` to the same command. Rerun it when the release kind or base version
+changes. Changes limited to root Markdown, `docs/`, `openspec/`, and
+`Scripts/landing-contract-test.sh` need no app version bump.
 
-The bootstrap rollout PR needs one explicit/manual candidate version and
-changelog preparation. Do not bump a version in this documentation change;
-subsequent normal pull requests are bot-owned.
+On maintainer-owned PRs, CI runs the helper from the exact base commit against
+the submitted head and checks that the three files already match. A mismatched
+candidate fails the required CI lanes. Fork and Dependabot PRs still run
+read-only platform and TUI checks; prepare release-relevant changes on a
+maintainer branch before merging them.
 
 ### Required repository setup
 
-- Install the shared `sonim1-homebrew-release` GitHub App on
-  `sonim1/UpdateBar`, `sonim1/switchtab`, and `sonim1/homebrew-tap`. Store its
-  ID and private key as the repository-scoped `VERSION_GITHUB_APP_*` values and
-  the release-environment `TAP_GITHUB_APP_*` values documented in the README.
 - Create the `release:minor` and `release:major` labels.
-- Protect `main` strictly, requiring branches to be up to date and the exact
-  `macos` and `linux` checks.
+- Protect `main` with strict, up-to-date `macos` and `linux` checks.
+- Restrict the `release-tagging` environment to the `main` branch. Store the
+  private half of the repository's dedicated writable tag deploy key there.
+  Allow the DeployKey actor to create `v*` tags and block updates and deletions
+  for every actor. GitHub applies the creation bypass to all writable deploy keys,
+  so keep this repository’s tagging key as its only writable deploy key. Store its
+  private half only as `RELEASE_TAG_DEPLOY_KEY` in this environment.
+- Configure the `release` environment with a **tag** deployment rule for
+  `v*`. The tagging workflow dispatches the release workflow on the verified
+  version tag. Apple signing, Sparkle, R2 and Homebrew credentials belong in
+  this environment.
+- Configure the Homebrew App credentials as described in the
+  [README](../README.md#release-maintainer-setup). During migration, remove the
+  obsolete repository secret `VERSION_GITHUB_APP_PRIVATE_KEY` and variable
+  `VERSION_GITHUB_APP_ID` once local version preparation and read-only PR
+  validation are in use.
 
-Configure the GitHub App credentials with the direct `gh` commands in the
-README. Run `Scripts/setup-release-secrets.sh` separately for the remaining
-protected `release` Environment values. It reads exported values or
-`.env.release.local`; the file is ignored by Git. In that file, PEM values must
-use literal escaped newlines (`\n`) or a complete single-/double-quoted
-multiline block. Exported multiline values are also accepted. Never print,
-commit, or expose private keys.
-
-The release Environment currently has no protection rules, so package,
-publish, and notify proceed hands-off after merge. Adding a required reviewer
-would intentionally pause those jobs; approval is not required by the current
-setup.
+Run `Scripts/setup-release-secrets.sh` for the other `release` environment
+values. It reads exported variables or the git-ignored `.env.release.local`.
+In that file, PEM values support escaped newlines or a complete quoted
+multiline block. Keep private keys out of logs and version control.
 
 The checked-in Homebrew formula/cask metadata is a coherent packaging snapshot;
 it may differ from both the candidate version in `version.env` and the latest
@@ -72,7 +71,7 @@ Release checklist:
 
 ```bash
 bash Scripts/quality-gate.sh
-rm -f dist/*.tar.gz dist/*.dmg dist/*.sha256
+rm -f dist/*.tar.gz dist/*.dmg dist/*.sha256 dist/*.sha256.sig
 Scripts/build-release.sh
 APP_DMG="$( \
   SPARKLE_PUBLIC_ED_KEY="$UPDATEBAR_RELEASE_SPARKLE_PUBLIC_KEY" \
@@ -110,10 +109,24 @@ Do not move or recreate the tag. Recovery executes the workflow definition from
 that exact tag, not from movable `main`. See the recovery checklist in
 [release-workflow.md](release-workflow.md) before manually dispatching a tag.
 
-`Scripts/install-release.sh` installs published CLI archives with `curl`,
-`tar`, and `install`. It verifies each archive against the uploaded `.sha256`
-checksum using `shasum` or `sha256sum`, and fails before download/extraction if
-a required tool is missing.
+The `release` environment also holds `CLI_CHECKSUM_PRIVATE_KEY`, a PEM
+RSA private key, provisioned separately from the Apple and Sparkle keys.
+The package job signs each platform's canonical `.sha256` sidecar with RSA
+and SHA-256, verifies it against the public key embedded in
+`Scripts/install-release.sh`, and stages the resulting `.sha256.sig` files in
+the immutable release bundle. The publisher checks both signatures before
+publishing, including retries. GitHub environment secrets cannot be exported.
+If the signing key is lost, provision a replacement in the protected environment,
+review and publish its public key in the installer, and announce the key change.
+Previously signed archives still require their corresponding trusted public key.
+To inspect the current public key, run
+`bash Scripts/install-release.sh --print-checksum-key`.
+
+The standalone installer authenticates the checksum for the selected version
+and platform before extracting the archive. Only the two verified 0.6.37
+archive hashes are pinned for the transition. The installer requires OpenSSL
+for signature verification and either `shasum` or `sha256sum` for archive
+integrity. A user requesting `latest` relies on GitHub to select the latest tag.
 
 On macOS, `Scripts/quality-gate.sh` prefers `/Applications/Xcode.app` when it is
 available so `swift test` can find `XCTest`. Before running Swift tests, the

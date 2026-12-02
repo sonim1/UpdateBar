@@ -208,6 +208,7 @@ if [[ "$1" == "-extract" ]]; then
     LSUIElement) printf '%s\n' "${FAKE_LSUI_ELEMENT:-true}" ;;
     CFBundleShortVersionString|CFBundleVersion) printf '%s\n' "${FAKE_VERSION:?}" ;;
     SUFeedURL) printf 'https://updates.updatebar.royjen.com/appcast.xml\n' ;;
+    SUVerifyUpdateBeforeExtraction) printf '%s\n' true ;;
     SUPublicEDKey) printf '%s\n' "${FAKE_PUBLIC_KEY:?}" ;;
     *) exit 1 ;;
   esac

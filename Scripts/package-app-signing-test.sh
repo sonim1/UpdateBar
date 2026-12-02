@@ -390,6 +390,7 @@ key="$(plist_extract SUPublicEDKey "$PLIST")"
 automatic="$(plist_extract SUEnableAutomaticChecks "$PLIST")"
 [[ "$feed" == "https://updates.updatebar.royjen.com/appcast.xml" ]] || fail "unexpected SUFeedURL: $feed"
 [[ "$key" == "$VALID_SPARKLE_KEY" ]] || fail "unexpected SUPublicEDKey"
+[[ "$(plist_extract SUVerifyUpdateBeforeExtraction "$PLIST")" == "true" ]] || fail "Sparkle must verify updates before extraction"
 [[ "$automatic" == "false" ]] || fail "SUEnableAutomaticChecks must be boolean false"
 
 grep -Fq -- "-Xlinker -rpath -Xlinker @executable_path/../Frameworks" "$LOG_DIR/swift.log" || \

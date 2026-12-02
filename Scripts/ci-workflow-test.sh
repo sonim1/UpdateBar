@@ -5,9 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/ci.yml"
 [[ -f "$WORKFLOW" ]] || { echo "CI workflow is missing" >&2; exit 1; }
 
-ruby -rpsych -rjson -ropen3 -rtmpdir -rfileutils -rshellwords - "$WORKFLOW" <<'RUBY'
+ruby -rpsych -rjson -ropen3 -rtmpdir -rfileutils - "$WORKFLOW" <<'RUBY'
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-TOKEN_ACTION = "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
 LANE_IF = "${{ always() }}"
 GUARD_IF = "${{ always() && github.event_name == 'pull_request' && (needs.policy.result != 'success' || (needs.policy.outputs.trusted == 'true' && (needs.version.result != 'success' || needs.version.outputs.ready != 'true'))) }}"
 CI_REF = "${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}"
@@ -67,62 +66,42 @@ def git!(directory, *arguments)
   stdout.strip
 end
 
-def build_version_fixture(root)
-  remote = File.join(root, "origin.git")
-  checkout = File.join(root, "checkout")
-  FileUtils.mkdir_p(checkout)
-  git!(root, "init", "--bare", remote)
-  git!(checkout, "init")
-  git!(checkout, "config", "user.name", "Fixture")
-  git!(checkout, "config", "user.email", "fixture@example.invalid")
-  git!(checkout, "checkout", "-b", "feature")
-  FileUtils.mkdir_p(File.join(checkout, "Sources/UpdateBarCLI"))
-  File.binwrite(File.join(checkout, "version.env"), "UPDATEBAR_VERSION=1.2.3\n")
-  File.binwrite(File.join(checkout, "Sources/UpdateBarCLI/UpdateBarVersion.swift"), "version 1.2.3\n")
-  File.binwrite(File.join(checkout, "CHANGELOG.md"), "## Unreleased\n\n- Existing entry\n")
-  git!(checkout, "add", "--", "version.env", "Sources/UpdateBarCLI/UpdateBarVersion.swift", "CHANGELOG.md")
-  git!(checkout, "commit", "-m", "Fixture head")
-  git!(checkout, "remote", "add", "origin", remote)
-  git!(checkout, "push", "-u", "origin", "feature")
-  expected_head = git!(checkout, "rev-parse", "HEAD")
+def run_version_check_probes(version, project_root)
+  check = named_step(version, "Check prepared version").fetch("run")
+  Dir.mktmpdir("updatebar-ci-read-only-version") do |temp|
+    temp = File.realpath(temp)
+    checkout = File.join(temp, "checkout")
+    FileUtils.mkdir_p(File.join(checkout, "Scripts"))
+    FileUtils.mkdir_p(File.join(checkout, "Sources/UpdateBarCLI"))
+    helper = "Scripts/prepare-pr-version.sh"
+    FileUtils.cp(File.join(project_root, helper), File.join(checkout, helper))
+    File.write(File.join(checkout, "version.env"), "UPDATEBAR_VERSION=1.2.3\n")
+    File.write(File.join(checkout, "Sources/UpdateBarCLI/UpdateBarVersion.swift"), "base version\n")
+    File.write(File.join(checkout, "CHANGELOG.md"), "## Unreleased\n\n- Changes.\n\n## 1.2.3 - 2026-07-20\n\n- Previous release.\n")
 
-  File.binwrite(File.join(checkout, "version.env"), "UPDATEBAR_VERSION=1.2.4\n")
-  File.binwrite(File.join(checkout, "Sources/UpdateBarCLI/UpdateBarVersion.swift"), "version 1.2.4\n")
-  File.binwrite(File.join(checkout, "CHANGELOG.md"), "## Unreleased\n\n## 1.2.4\n\n- Existing entry\n")
-
-  { root: root, remote: remote, checkout: checkout, expected_head: expected_head }
-end
-
-def remote_head(fixture)
-  stdout, _stderr, status = Open3.capture3(
-    "git", "--git-dir=#{fixture.fetch(:remote)}", "rev-parse", "--verify", "refs/heads/feature",
-    chdir: fixture.fetch(:root),
-  )
-  status.success? ? stdout.strip : nil
-end
-
-def move_remote_head(fixture)
-  mover = File.join(fixture.fetch(:root), "mover")
-  git!(fixture.fetch(:root), "clone", "--branch", "feature", fixture.fetch(:remote), mover)
-  git!(mover, "config", "user.name", "Fixture mover")
-  git!(mover, "config", "user.email", "mover@example.invalid")
-  File.binwrite(File.join(mover, "moved.txt"), "remote moved\n")
-  git!(mover, "add", "--", "moved.txt")
-  git!(mover, "commit", "-m", "Move remote head")
-  git!(mover, "push", "origin", "feature")
-  git!(mover, "rev-parse", "HEAD")
-end
-
-def run_version_commit_probe(commit_run, fixture)
-  environment = {
-    "HEAD_REF" => "feature",
-    "EXPECTED_HEAD_SHA" => fixture.fetch(:expected_head),
-    "VERSION" => "1.2.4",
-  }
-  stdout, stderr, status = Open3.capture3(
-    environment, "bash", "-c", commit_run, chdir: fixture.fetch(:checkout),
-  )
-  { stdout: stdout, stderr: stderr, status: status }
+    git!(checkout, "init")
+    git!(checkout, "config", "user.name", "Fixture")
+    git!(checkout, "config", "user.email", "fixture@example.invalid")
+    git!(checkout, "add", ".")
+    git!(checkout, "commit", "-m", "Base")
+    base = git!(checkout, "rev-parse", "HEAD")
+    File.write(File.join(checkout, helper), "echo 'Fixture PR helper must not run' >&2\nexit 23\n")
+    git!(checkout, "commit", "-am", "Change PR helper")
+    output = File.join(temp, "github-output")
+    env = {"BASE_SHA" => base, "RELEASE_KIND" => "patch", "RUNNER_TEMP" => temp, "GITHUB_OUTPUT" => output}
+    check_head = lambda do
+      env["HEAD_SHA"] = git!(checkout, "rev-parse", "HEAD")
+      File.write(output, "")
+      Open3.capture3(env, "bash", "-c", check, chdir: checkout)
+    end
+    stdout, stderr, status = check_head.call
+    assert(status.exitstatus == 1 && stdout.include?("Run bash Scripts/prepare-pr-version.sh"), "missing preparation must fail with local remediation: #{stdout} #{stderr}")
+    assert(File.readlines(output, chomp: true).include?("ready=false"), "base helper must classify unprepared release")
+    git!(checkout, "commit", "-am", "Prepare version files")
+    stdout, stderr, status = check_head.call
+    assert(status.success? && File.readlines(output, chomp: true).include?("ready=true"), "prepared head must pass using the base helper: #{stdout} #{stderr}")
+    assert(git!(checkout, "status", "--short").empty?, "checking prepared head must leave repository clean")
+  end
 end
 
 def run_runtime_probes(workflow)
@@ -149,47 +128,6 @@ def run_runtime_probes(workflow)
   assert(!merged_result.fetch(:status).success? && merged_result.fetch(:status).exitstatus == 65, "merged PR policy probe must fail closed")
   assert(merged_result.fetch(:emitted) == "trusted=false\n", "merged PR policy probe must never emit trust")
 
-  commit_run = step_map(jobs.fetch("version")).fetch("Commit prepared version").fetch("run")
-  Dir.mktmpdir("updatebar-ci-version-success") do |root|
-    fixture = build_version_fixture(root)
-    result = run_version_commit_probe(commit_run, fixture)
-    assert(result.fetch(:status).success?, "exact-lease version update probe must pass: #{result.fetch(:stderr)}")
-    local_head = git!(fixture.fetch(:checkout), "rev-parse", "HEAD")
-    assert(local_head != fixture.fetch(:expected_head) && remote_head(fixture) == local_head, "exact lease must atomically advance the expected branch")
-    assert(git!(fixture.fetch(:checkout), "rev-parse", "HEAD^") == fixture.fetch(:expected_head), "prepared version commit must directly descend from the event head")
-  end
-
-  Dir.mktmpdir("updatebar-ci-version-deleted") do |root|
-    fixture = build_version_fixture(root)
-    git!(fixture.fetch(:root), "--git-dir=#{fixture.fetch(:remote)}", "update-ref", "-d", "refs/heads/feature")
-    result = run_version_commit_probe(commit_run, fixture)
-    assert(!result.fetch(:status).success?, "deleted remote branch probe must fail")
-    assert(remote_head(fixture).nil?, "deleted remote branch probe must never recreate the branch")
-    assert(git!(fixture.fetch(:checkout), "rev-parse", "HEAD") == fixture.fetch(:expected_head), "deleted remote branch must be rejected before committing")
-  end
-
-  Dir.mktmpdir("updatebar-ci-version-moved") do |root|
-    fixture = build_version_fixture(root)
-    moved_head = move_remote_head(fixture)
-    result = run_version_commit_probe(commit_run, fixture)
-    assert(!result.fetch(:status).success?, "moved remote branch probe must fail")
-    assert(remote_head(fixture) == moved_head, "moved remote branch probe must not overwrite the new head")
-    assert(git!(fixture.fetch(:checkout), "rev-parse", "HEAD") == fixture.fetch(:expected_head), "moved remote branch must be rejected before committing")
-  end
-
-  Dir.mktmpdir("updatebar-ci-version-race") do |root|
-    fixture = build_version_fixture(root)
-    hook = File.join(fixture.fetch(:checkout), ".git/hooks/pre-push")
-    File.binwrite(hook, <<~SHELL)
-      #!/usr/bin/env bash
-      set -euo pipefail
-      git --git-dir=#{Shellwords.escape(fixture.fetch(:remote))} update-ref -d refs/heads/feature
-    SHELL
-    File.chmod(0o755, hook)
-    result = run_version_commit_probe(commit_run, fixture)
-    assert(!result.fetch(:status).success?, "deleted-after-validation branch probe must fail the exact lease")
-    assert(remote_head(fixture).nil?, "exact lease must not recreate a branch deleted during push")
-  end
 end
 
 def validate(workflow)
@@ -209,7 +147,10 @@ def validate(workflow)
 
   jobs = workflow.fetch("jobs")
   assert(jobs.keys == %w[policy version macos linux tui], "job graph must include the isolated TUI runtime matrix")
+  assert(!workflow.to_s.include?("secrets.") && !workflow.to_s.include?("create-github-app-token"), "PR CI must not request secrets or App tokens")
   jobs.each_value do |job|
+    assert(!job.key?("environment"), "PR CI must not enter a protected environment")
+    assert([nil, {}, {"contents" => "read"}].include?(job["permissions"]), "PR jobs must be read-only")
     job.fetch("steps", []).each do |step|
       next unless step.key?("uses")
 
@@ -279,42 +220,25 @@ def validate(workflow)
   assert(version["needs"] == "policy", "version must wait for policy")
   assert(version["if"] == "${{ always() && github.event_name == 'pull_request' && needs.policy.result == 'success' && needs.policy.outputs.trusted == 'true' }}", "version must run only for a successful trusted PR policy")
   assert(version["runs-on"] == "ubuntu-24.04", "version must use the pinned Linux runner")
-  assert(version["permissions"] == {}, "the job GITHUB_TOKEN must have no repository permissions")
+  assert(version["permissions"] == {"contents" => "read"}, "version checkout must receive only read permission")
   assert(version["outputs"] == {
     "ready" => "${{ steps.prepare.outputs.ready }}",
     "release" => "${{ steps.prepare.outputs.release }}",
     "version" => "${{ steps.prepare.outputs.version }}",
   }, "version must expose release readiness and version metadata")
   assert(version.fetch("steps").map { |step| step["name"] } == [
-    "Create version GitHub App token",
     "Checkout pull request head",
     "Verify pull request head",
-    "Prepare pull request version",
-    "Commit prepared version",
+    "Check prepared version",
   ], "version steps must be exact and ordered")
   version_steps = step_map(version)
-  token = version_steps.fetch("Create version GitHub App token")
-  assert(token["id"] == "version-token" && token["uses"] == TOKEN_ACTION, "version token action must use the reviewed SHA")
-  assert(token.keys.sort == %w[id name uses with], "version token step must contain only its reviewed inputs")
-  assert(token["with"] == {
-    "app-id" => "${{ vars.VERSION_GITHUB_APP_ID }}",
-    "private-key" => "${{ secrets.VERSION_GITHUB_APP_PRIVATE_KEY }}",
-    "owner" => "sonim1",
-    "repositories" => "UpdateBar",
-    "permission-contents" => "write",
-  }, "version App token must be scoped to UpdateBar contents write only")
-  assert(workflow.to_s.scan("actions/create-github-app-token@").length == 1, "only version may create an App token")
-  assert(workflow.to_s.scan("secrets.VERSION_GITHUB_APP_PRIVATE_KEY").length == 1, "the App private key may enter only version")
-  assert(workflow.to_s.scan(/secrets[.][A-Za-z0-9_]+/).sort == ["secrets.VERSION_GITHUB_APP_PRIVATE_KEY"], "CI may receive only the version App private key")
-
   checkout = version_steps.fetch("Checkout pull request head")
   assert(checkout["uses"] == CHECKOUT_ACTION, "version checkout must use the reviewed SHA")
   assert(checkout["with"] == {
     "ref" => "${{ github.event.pull_request.head.sha }}",
     "fetch-depth" => 0,
-    "token" => "${{ steps.version-token.outputs.token }}",
-    "persist-credentials" => true,
-  }, "version must check out the exact PR head with full history and persisted App credentials")
+    "persist-credentials" => false,
+  }, "version must check out the exact PR head with full history and ephemeral read-only credentials")
   verify = version_steps.fetch("Verify pull request head")
   assert(verify["env"] == { "EXPECTED_HEAD_SHA" => "${{ github.event.pull_request.head.sha }}" }, "HEAD verification must receive the event SHA")
   verify_run = verify.fetch("run")
@@ -323,57 +247,17 @@ def validate(workflow)
     verify_run.include?('[[ "$actual_head" != "$EXPECTED_HEAD_SHA" ]]'),
     "version must verify canonical HEAD against the exact event SHA")
 
-  prepare = version_steps.fetch("Prepare pull request version")
+  prepare = version_steps.fetch("Check prepared version")
   assert(prepare["id"] == "prepare" && prepare["shell"] == "bash", "version preparation must expose script outputs")
   assert(prepare["env"] == {
     "BASE_SHA" => "${{ github.event.pull_request.base.sha }}",
     "HEAD_SHA" => "${{ github.event.pull_request.head.sha }}",
     "RELEASE_KIND" => "${{ needs.policy.outputs.release_kind }}",
   }, "version preparation must bind event commits and trusted policy output")
-  assert(prepare["run"] == 'bash Scripts/prepare-pr-version.sh "$BASE_SHA" "$HEAD_SHA" "$RELEASE_KIND" "$GITHUB_OUTPUT"', "version preparation invocation must be exact")
-
-  commit = version_steps.fetch("Commit prepared version")
-  assert(commit["if"] == "${{ steps.prepare.outputs.changed == 'true' }}", "commit must run only when preparation changed artifacts")
-  assert(commit["env"] == {
-    "HEAD_REF" => "${{ github.event.pull_request.head.ref }}",
-    "EXPECTED_HEAD_SHA" => "${{ github.event.pull_request.head.sha }}",
-    "VERSION" => "${{ steps.prepare.outputs.version }}",
-  }, "commit must bind the event branch and prepared version")
-  commit_run = commit.fetch("run")
-  expected_allowlist = <<~SHELL.chomp
-    allowed_paths=(
-      "version.env"
-      "Sources/UpdateBarCLI/UpdateBarVersion.swift"
-      "CHANGELOG.md"
-    )
-  SHELL
-  assert(commit_run.include?(expected_allowlist), "commit allowlist must contain exactly the three version artifacts")
-  [
-    "git diff --name-only -z",
-    "git ls-files --others --exclude-standard -z",
-    'git add -- "${allowed_paths[@]}"',
-    "git diff --cached --name-only -z",
-    'git config user.name "github-actions[bot]"',
-    'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-    'git commit -m "Prepare UpdateBar $VERSION release"',
-    'git check-ref-format --branch "$HEAD_REF"',
-    'current_head="$(git rev-parse HEAD)"',
-    '[[ "$current_head" != "$EXPECTED_HEAD_SHA" ]]',
-    'git ls-remote --exit-code --refs origin "refs/heads/$HEAD_REF"',
-    '[[ "$remote_lines" -ne 1',
-    '"$remote_ref" != "refs/heads/$HEAD_REF"',
-    '[[ "$remote_sha" != "$EXPECTED_HEAD_SHA" ]]',
-  ].each do |fragment|
-    assert(commit_run.include?(fragment), "version commit is missing safety fragment: #{fragment}")
-  end
-  expected_push = 'git push --force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA" origin "HEAD:refs/heads/$HEAD_REF"'
-  assert(commit_run.scan(/git add --/).length == 1, "version commit must stage exactly once")
-  assert(commit_run.lines.map(&:strip).grep(/\Agit push /) == [expected_push], "version push must use the singular exact compare-and-swap lease")
-  assert(commit_run.index('git diff --name-only -z') < commit_run.index('git add --'), "worktree allowlist must be checked before staging")
-  assert(commit_run.index('git diff --cached --name-only -z') > commit_run.index('git add --'), "staged allowlist must be rechecked")
-  assert(commit_run.index('git check-ref-format --branch "$HEAD_REF"') < commit_run.index('git ls-remote'), "head ref must be validated before remote lookup")
-  assert(commit_run.index('git ls-remote') < commit_run.index('git add --'), "the exact remote head must be validated before staging")
-  assert(commit_run.index('git ls-remote') < commit_run.index(expected_push), "the exact remote head must be validated before compare-and-swap push")
+  check_run = prepare.fetch("run")
+  assert(check_run.include?('git show "$BASE_SHA:Scripts/prepare-pr-version.sh" > "$helper"') &&
+    check_run.include?('bash "$helper" "$BASE_SHA" "$HEAD_SHA" "$RELEASE_KIND" "$GITHUB_OUTPUT"'),
+    "version check must run the base commit's helper against the event commits")
 
   { "macos" => macos, "linux" => linux, "tui" => tui }.each do |name, job|
     assert(job["needs"].is_a?(Array) && job["needs"].sort == %w[policy version], "#{name} must directly wait for policy and version")
@@ -479,6 +363,7 @@ assert(package.fetch("engines") == { "node" => "^22.13.0 || >=24.0.0" }, "TUI No
 assert(lock.fetch("packages").fetch("").fetch("engines") == package.fetch("engines"), "TUI lockfile and package runtime requirements must agree")
 validate(workflow)
 run_runtime_probes(workflow)
+run_version_check_probes(workflow.fetch("jobs").fetch("version"), root)
 
 mutations = {
   "unbounded packaged UI job" => ->(value) {
@@ -522,7 +407,7 @@ mutations = {
   "PR activity list" => ->(value) { value.fetch("on").fetch("pull_request")["types"].delete("labeled") },
   "workflow write permission" => ->(value) { value.fetch("permissions")["contents"] = "write" },
   "cross-run concurrency" => ->(value) { value.fetch("concurrency")["group"] = "CI" },
-  "token before policy" => ->(value) { value.fetch("jobs").fetch("version").delete("needs") },
+  "version before policy" => ->(value) { value.fetch("jobs").fetch("version").delete("needs") },
   "fork privilege escalation" => ->(value) {
     step = value.fetch("jobs").fetch("policy").fetch("steps").first
     step["run"] = step.fetch("run").sub('[[ "$HEAD_REPOSITORY" != "$REPOSITORY" ||', '[[ -z "$HEAD_REPOSITORY" ||')
@@ -547,11 +432,14 @@ mutations = {
     step = value.fetch("jobs").fetch("policy").fetch("steps").first
     step["run"] = step.fetch("run").sub("release_labels.length > 1", "release_labels.length > 2")
   },
-  "unpinned App token action" => ->(value) {
-    step_map(value.fetch("jobs").fetch("version")).fetch("Create version GitHub App token")["uses"] = "actions/create-github-app-token@v2"
+  "version job can write" => ->(value) {
+    value.fetch("jobs").fetch("version").fetch("permissions")["contents"] = "write"
   },
-  "broadened App token repository" => ->(value) {
-    step_map(value.fetch("jobs").fetch("version")).fetch("Create version GitHub App token").fetch("with")["repositories"] = "UpdateBar,homebrew-tap"
+  "version job receives a secret" => ->(value) {
+    value.fetch("jobs").fetch("version")["env"] = {"CREDENTIAL" => "${{ secrets.VERSION_GITHUB_APP_PRIVATE_KEY }}"}
+  },
+  "version credentials persist" => ->(value) {
+    action_step(value.fetch("jobs").fetch("version"), CHECKOUT_ACTION).fetch("with")["persist-credentials"] = true
   },
   "merge-ref checkout" => ->(value) {
     step_map(value.fetch("jobs").fetch("version")).fetch("Checkout pull request head").fetch("with")["ref"] = "${{ github.ref }}"
@@ -562,45 +450,9 @@ mutations = {
   "merge-ref macOS test" => ->(value) {
     action_step(value.fetch("jobs").fetch("macos"), CHECKOUT_ACTION).fetch("with")["ref"] = "${{ github.ref }}"
   },
-  "swapped version commits" => ->(value) {
-    step_map(value.fetch("jobs").fetch("version")).fetch("Prepare pull request version")["run"] = 'bash Scripts/prepare-pr-version.sh "$HEAD_SHA" "$BASE_SHA" "$RELEASE_KIND" "$GITHUB_OUTPUT"'
-  },
-  "expanded commit allowlist" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub("  \"CHANGELOG.md\"", "  \"CHANGELOG.md\"\n  \"README.md\"")
-  },
-  "plain push" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub(
-      'git push --force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA" origin "HEAD:refs/heads/$HEAD_REF"',
-      'git push origin "HEAD:refs/heads/$HEAD_REF"',
-    )
-  },
-  "broad force-with-lease" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub(
-      'git push --force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA" origin "HEAD:refs/heads/$HEAD_REF"',
-      'git push --force-with-lease origin "HEAD:refs/heads/$HEAD_REF"',
-    )
-  },
-  "lease without event SHA" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub(
-      '--force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA"',
-      '--force-with-lease="refs/heads/$HEAD_REF"',
-    )
-  },
-  "missing remote head lookup" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub('git ls-remote --exit-code --refs origin "refs/heads/$HEAD_REF"', 'printf "missing remote lookup\\n"')
-  },
-  "remote head mismatch accepted" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub('[[ "$remote_sha" != "$EXPECTED_HEAD_SHA" ]]', '[[ -z "$remote_sha" ]]')
-  },
-  "invalid head ref accepted" => ->(value) {
-    step = step_map(value.fetch("jobs").fetch("version")).fetch("Commit prepared version")
-    step["run"] = step.fetch("run").sub('git check-ref-format --branch "$HEAD_REF"', 'git check-ref-format "refs/heads/main"')
+  "version check uses head helper" => ->(value) {
+    step = named_step(value.fetch("jobs").fetch("version"), "Check prepared version")
+    step["run"] = step.fetch("run").sub('$BASE_SHA:Scripts/prepare-pr-version.sh', '$HEAD_SHA:Scripts/prepare-pr-version.sh')
   },
   "job-level skip bypass" => ->(value) {
     value.fetch("jobs").fetch("macos")["if"] = "${{ github.event_name == 'push' || needs.version.outputs.ready == 'true' }}"
@@ -645,7 +497,7 @@ mutations.each do |name, mutate|
   raise "FAIL: validator accepted mutation: #{name}"
 end
 
-puts "CI workflow tests passed (#{mutations.length} security mutations rejected; 9 runtime probes passed)"
+puts "CI workflow tests passed (#{mutations.length} security mutations rejected; 7 runtime probes passed)"
 RUBY
 
 exit 0

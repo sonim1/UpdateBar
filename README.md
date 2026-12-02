@@ -210,14 +210,22 @@ history lives in [CHANGELOG.md](CHANGELOG.md).
 
 ### Release Maintainer Setup
 
-UpdateBar shares the `sonim1-homebrew-release` GitHub App across
-`sonim1/UpdateBar`, `sonim1/switchtab`, and `sonim1/homebrew-tap`. Configure its
-repository and release-environment credentials directly from the original key:
+Prepare the version for a release-relevant PR locally after committing the code
+and its `## Unreleased` changelog entry. Start from the current `origin/main`:
 
 ```bash
-gh variable set --repo sonim1/UpdateBar VERSION_GITHUB_APP_ID --body "4403130"
-gh secret set --repo sonim1/UpdateBar VERSION_GITHUB_APP_PRIVATE_KEY < /path/to/github-app-private-key.pem
-gh variable set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_ID --body "4403130"
+bash Scripts/prepare-pr-version.sh origin/main HEAD patch
+```
+
+Commit and push the generated version files. Use `minor` or `major` for a PR
+with the corresponding release label. CI checks the prepared version with
+read-only permissions. After merge, the release workflow tags and publishes it.
+
+Homebrew notifications use the GitHub App configured in the tag-restricted
+`release` environment. Set its credentials there:
+
+```bash
+gh variable set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_ID --body "$TAP_GITHUB_APP_ID"
 gh secret set --env release --repo sonim1/UpdateBar TAP_GITHUB_APP_PRIVATE_KEY < /path/to/github-app-private-key.pem
 ```
 

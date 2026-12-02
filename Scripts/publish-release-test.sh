@@ -10,6 +10,9 @@ PUBLIC_KEY='6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw='
 VALID_SIGNATURE='88snSkTEGzck0rEKyJqk9xhfNefxjQMDShO8eWEjfO8VxqKa8a3dozGbF4XtHzJ+kInVeBRVV7Xdz1Yr26rPBQ=='
 mkdir -p "$P/Scripts" "$P/dist/updates" "$B" "$A"; cp "$SOURCE" "$P/Scripts/publish-release.sh"; chmod +x "$P/Scripts/publish-release.sh"
 
+bash "$ROOT/Scripts/cli-signing-test-fixture.sh" "$TMP"
+cp "$TMP/install-release.sh" "$ROOT/Scripts/sign-cli-checksums.sh" "$P/Scripts/"
+
 cat >"$B/git" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -123,6 +126,7 @@ write_files(){
   rm -rf "$P/dist"; mkdir -p "$P/dist/updates"
   MAC=updatebar-1.2.3-macos-arm64.tar.gz; LINUX=updatebar-1.2.3-linux-x86_64.tar.gz; DMG=UpdateBar-1.2.3-macos-arm64.dmg
   printf mac >"$P/dist/$MAC"; checksum "$P/dist/$MAC"; printf linux >"$P/dist/$LINUX"; checksum "$P/dist/$LINUX"; printf dmg >"$P/dist/$DMG"; checksum "$P/dist/$DMG"
+  CLI_CHECKSUM_PRIVATE_KEY="$(< "$TMP/fixture-private.pem")" bash "$P/Scripts/sign-cli-checksums.sh" v1.2.3
   cp "$P/dist/$DMG" "$P/dist/updates/$DMG"; cp "$P/dist/$DMG.sha256" "$P/dist/updates/$DMG.sha256"
   length="$(/usr/bin/ruby -e 's=File.lstat(ARGV.fetch(0)); exit 1 unless s.file? && !s.symlink?; print s.size' "$P/dist/$DMG")"
   cat >"$P/dist/updates/appcast.xml" <<EOF
@@ -138,7 +142,11 @@ run_mode(){ local skip="$1"; shift; set +e; output="$(SKIP_SPARKLE_SIGNATURE_VER
 run(){ run_mode 1 "$@"; }
 run_verified(){ run_mode 0 "$@"; }
 
-required=(updatebar-1.2.3-macos-arm64.tar.gz updatebar-1.2.3-macos-arm64.tar.gz.sha256 updatebar-1.2.3-linux-x86_64.tar.gz updatebar-1.2.3-linux-x86_64.tar.gz.sha256 UpdateBar-1.2.3-macos-arm64.dmg UpdateBar-1.2.3-macos-arm64.dmg.sha256 appcast.xml release-manifest.json)
+required=(updatebar-1.2.3-macos-arm64.tar.gz updatebar-1.2.3-macos-arm64.tar.gz.sha256 updatebar-1.2.3-macos-arm64.tar.gz.sha256.sig updatebar-1.2.3-linux-x86_64.tar.gz updatebar-1.2.3-linux-x86_64.tar.gz.sha256 updatebar-1.2.3-linux-x86_64.tar.gz.sha256.sig UpdateBar-1.2.3-macos-arm64.dmg UpdateBar-1.2.3-macos-arm64.dmg.sha256 appcast.xml release-manifest.json)
+reset
+printf 'invalid fixture signature' > "$P/dist/$MAC.sha256.sig"
+run v1.2.3
+[[ "$status" != 0 && "$output" == *'Invalid CLI release signature'* && ! -s "$ORDER" && ! -s "$GHLOG" ]] || fail "Invalid CLI signature reached publication: $output"
 reset; FAKE_SOURCE_SUBSTITUTE=1; run v1.2.3
 [[ "$status" == 64 && "$output" == *'while creating the snapshot'* && ! -s "$ORDER" && ! -s "$GHLOG" ]] || fail "source substitution was not rejected before mutation: $status $output / $(cat "$ORDER")"
 

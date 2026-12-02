@@ -48,8 +48,7 @@ end
 def validate(workflow)
   assert(workflow["name"] == "Release", "workflow name must remain Release")
   triggers = workflow["on"]
-  assert(triggers.is_a?(Hash) && triggers.keys.sort == %w[push workflow_dispatch], "only tag push and manual recovery may trigger")
-  assert(triggers.dig("push", "tags") == ["v*"], "push trigger must be version tags")
+  assert(triggers.is_a?(Hash) && triggers.keys == ["workflow_dispatch"], "release must be explicitly dispatched once on its protected tag")
   manual = triggers.dig("workflow_dispatch", "inputs", "tag")
   assert(manual.is_a?(Hash) && manual["required"] == true && manual["type"] == "string", "manual recovery must require an exact tag")
   assert(workflow["permissions"] == { "contents" => "read" }, "workflow default must be read-only")
@@ -75,12 +74,13 @@ def validate(workflow)
   notify = jobs.fetch("notify")
   commit_output = "${{ needs.provenance.outputs.release_commit }}"
 
+  assert(provenance["if"] == "${{ github.ref_type == 'tag' && github.ref_name == inputs.tag }}", "dispatch must run from its requested tag")
   assert(!provenance.key?("strategy"), "provenance must be a singleton, never a matrix")
   assert(provenance["runs-on"] == "ubuntu-24.04", "provenance must use the pinned Linux runner")
   assert(provenance["permissions"] == { "contents" => "read" }, "provenance must be read-only")
   assert(!provenance.key?("environment") && !provenance.to_s.include?("secrets."), "provenance must not enter production scope")
   assert(provenance.dig("outputs", "release_commit") == "${{ steps.provenance.outputs.release_commit }}", "singleton must expose the only release commit output")
-  assert(provenance.dig("env", "RELEASE_TAG") == "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}", "singleton must resolve push and recovery tags")
+  assert(provenance.dig("env", "RELEASE_TAG") == "${{ inputs.tag }}", "singleton must resolve push and recovery tags")
   assert(provenance.fetch("steps").map { |step| step["name"] } == ["Checkout release tag", "Validate release provenance"], "singleton provenance steps must be exact")
   provenance_steps = step_map(provenance)
   provenance_checkout = provenance_steps.fetch("Checkout release tag")
@@ -131,7 +131,7 @@ def validate(workflow)
   assert(!package.key?("if"), "workflow_dispatch and tag pushes must both package")
   expected_package = ["Checkout verified release commit", "Verify release commit", "Download verified CLI artifacts",
     "Verify downloaded checksums", "Prepare signing workspace", "Install Apple credentials",
-    "Build notarized app DMG", "Smoke-test app DMG", "Generate signed appcast", "Generate release manifest",
+    "Build notarized app DMG", "Smoke-test app DMG", "Generate signed appcast", "Sign CLI checksums", "Generate release manifest",
     "Stage immutable release bundle", "Upload immutable release bundle for failed-job retry", "Cleanup Apple credentials"]
   assert(package.fetch("steps").map { |step| step["name"] } == expected_package, "protected package steps must be exact and ordered")
   assert_commit_checkout(package, commit_output, "package", 0)
@@ -163,6 +163,10 @@ def validate(workflow)
   appcast = package_steps.fetch("Generate signed appcast")
   assert(appcast.dig("env", "SPARKLE_PRIVATE_ED_KEY") == "${{ secrets.SPARKLE_PRIVATE_ED_KEY }}", "only package may receive the UpdateBar Sparkle private key")
   assert(appcast.dig("env", "UPDATE_DOMAIN") == "updates.updatebar.royjen.com", "appcast domain must be fixed")
+  signing = package_steps.fetch("Sign CLI checksums")
+  assert(signing["env"] == {"CLI_CHECKSUM_PRIVATE_KEY" => "${{ secrets.CLI_CHECKSUM_PRIVATE_KEY }}"} &&
+    signing["run"] == 'bash Scripts/sign-cli-checksums.sh "$RELEASE_TAG"', "sign CLI checksums for this release")
+  assert(workflow.to_s.scan("secrets.CLI_CHECKSUM_PRIVATE_KEY").length == 1, "only CLI signing may use its private key")
   assert(package_steps.fetch("Generate release manifest")["run"] == 'Scripts/generate-release-manifest.sh "$RELEASE_TAG"', "manifest must bind the exact tag")
   stage = package_steps.fetch("Stage immutable release bundle").fetch("run")
   %w[release-bundle release-commit.txt bundle-sha256.txt dist/updates release-manifest.json].each do |fragment|
@@ -331,8 +335,10 @@ printf 'UPDATEBAR_VERSION=1.2.3\n' > "$BUNDLE_CHECKOUT/version.env"
 bundle_files=(
   dist/updatebar-1.2.3-macos-arm64.tar.gz
   dist/updatebar-1.2.3-macos-arm64.tar.gz.sha256
+  dist/updatebar-1.2.3-macos-arm64.tar.gz.sha256.sig
   dist/updatebar-1.2.3-linux-x86_64.tar.gz
   dist/updatebar-1.2.3-linux-x86_64.tar.gz.sha256
+  dist/updatebar-1.2.3-linux-x86_64.tar.gz.sha256.sig
   dist/UpdateBar-1.2.3-macos-arm64.dmg
   dist/UpdateBar-1.2.3-macos-arm64.dmg.sha256
   dist/release-manifest.json

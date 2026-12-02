@@ -267,6 +267,7 @@ PLIST
 
   "$PLUTIL_BIN" -insert SUFeedURL -string "$UPDATE_FEED_URL" "$plist"
   "$PLUTIL_BIN" -insert SUPublicEDKey -string "$SPARKLE_ED_KEY" "$plist"
+  "$PLUTIL_BIN" -insert SUVerifyUpdateBeforeExtraction -bool true "$plist"
   "$PLUTIL_BIN" -insert SUEnableAutomaticChecks -bool false "$plist"
   "$PLUTIL_BIN" -lint "$plist" >/dev/null
 }

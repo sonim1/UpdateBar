@@ -99,29 +99,19 @@ jobs:
     needs: policy
     if: ${{ always() && github.event_name == 'pull_request' && needs.policy.result == 'success' && needs.policy.outputs.trusted == 'true' }}
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       ready: ${{ steps.prepare.outputs.ready }}
       release: ${{ steps.prepare.outputs.release }}
       version: ${{ steps.prepare.outputs.version }}
     steps:
-      - name: Create version GitHub App token
-        id: version-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
-        with:
-          app-id: ${{ vars.VERSION_GITHUB_APP_ID }}
-          private-key: ${{ secrets.VERSION_GITHUB_APP_PRIVATE_KEY }}
-          owner: sonim1
-          repositories: UpdateBar
-          permission-contents: write
-
       - name: Checkout pull request head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-          token: ${{ steps.version-token.outputs.token }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Verify pull request head
         shell: bash
@@ -139,132 +129,22 @@ jobs:
             exit 64
           fi
 
-      - name: Prepare pull request version
+      - name: Check prepared version
         id: prepare
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RELEASE_KIND: ${{ needs.policy.outputs.release_kind }}
-        run: bash Scripts/prepare-pr-version.sh "$BASE_SHA" "$HEAD_SHA" "$RELEASE_KIND" "$GITHUB_OUTPUT"
-
-      - name: Commit prepared version
-        if: ${{ steps.prepare.outputs.changed == 'true' }}
-        shell: bash
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          VERSION: ${{ steps.prepare.outputs.version }}
         run: |
           set -euo pipefail
-
-          allowed_paths=(
-            "version.env"
-            "Sources/UpdateBarCLI/UpdateBarVersion.swift"
-            "CHANGELOG.md"
-          )
-
-          reject() {
-            echo "version commit rejected: $1" >&2
-            exit 65
-          }
-
-          assert_exact_paths() {
-            local label="$1"
-            shift
-            local actual_path
-            local allowed_path
-            local matches
-
-            if [[ "$#" -ne "${#allowed_paths[@]}" ]]; then
-              reject "$label must contain exactly the version artifact allowlist"
-            fi
-            for allowed_path in "${allowed_paths[@]}"; do
-              matches=0
-              for actual_path in "$@"; do
-                if [[ "$actual_path" == "$allowed_path" ]]; then
-                  matches=$((matches + 1))
-                fi
-              done
-              if [[ "$matches" -ne 1 ]]; then
-                reject "$label does not match the version artifact allowlist"
-              fi
-            done
-          }
-
-          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]; then
-            reject "prepared version is not canonical"
+          helper="$RUNNER_TEMP/prepare-pr-version.sh"
+          git show "$BASE_SHA:Scripts/prepare-pr-version.sh" > "$helper"
+          bash "$helper" "$BASE_SHA" "$HEAD_SHA" "$RELEASE_KIND" "$GITHUB_OUTPUT"
+          if ! git diff --quiet -- version.env Sources/UpdateBarCLI/UpdateBarVersion.swift CHANGELOG.md; then
+            echo "::error::Run bash Scripts/prepare-pr-version.sh origin/main HEAD $RELEASE_KIND locally, then commit and push the generated version files."
+            exit 1
           fi
-          if [[ ! "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            reject "pull request head SHA is not canonical"
-          fi
-          current_head="$(git rev-parse HEAD)"
-          if [[ "$current_head" != "$EXPECTED_HEAD_SHA" ]]; then
-            reject "local HEAD changed after version preparation"
-          fi
-          if ! git check-ref-format --branch "$HEAD_REF" >/dev/null; then
-            reject "pull request head branch is invalid"
-          fi
-          remote_result=''
-          if ! remote_result="$(git ls-remote --exit-code --refs origin "refs/heads/$HEAD_REF")"; then
-            reject "pull request head branch does not exist on origin"
-          fi
-          remote_lines=0
-          remote_sha=''
-          remote_ref=''
-          while IFS=$'\t' read -r candidate_sha candidate_ref; do
-            if [[ -z "$candidate_sha" && -z "$candidate_ref" ]]; then
-              continue
-            fi
-            remote_lines=$((remote_lines + 1))
-            remote_sha="$candidate_sha"
-            remote_ref="$candidate_ref"
-          done <<< "$remote_result"
-          if [[ "$remote_lines" -ne 1 ]]; then
-            reject "origin returned an ambiguous pull request head"
-          fi
-          if [[ "$remote_ref" != "refs/heads/$HEAD_REF" ]]; then
-            reject "origin returned the wrong pull request head ref"
-          fi
-          if [[ ! "$remote_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            reject "origin returned a non-canonical pull request head SHA"
-          fi
-          if [[ "$remote_sha" != "$EXPECTED_HEAD_SHA" ]]; then
-            reject "origin pull request head changed after the event"
-          fi
-          if ! git diff --cached --quiet --; then
-            reject "index must be clean before staging version artifacts"
-          fi
-
-          worktree_paths=()
-          while IFS= read -r -d '' changed_path; do
-            worktree_paths+=("$changed_path")
-          done < <(git diff --name-only -z --)
-          assert_exact_paths "worktree diff" "${worktree_paths[@]}"
-
-          untracked_paths=()
-          while IFS= read -r -d '' untracked_path; do
-            untracked_paths+=("$untracked_path")
-          done < <(git ls-files --others --exclude-standard -z)
-          if [[ "${#untracked_paths[@]}" -ne 0 ]]; then
-            reject "worktree contains untracked files"
-          fi
-
-          git add -- "${allowed_paths[@]}"
-
-          staged_paths=()
-          while IFS= read -r -d '' staged_path; do
-            staged_paths+=("$staged_path")
-          done < <(git diff --cached --name-only -z --)
-          assert_exact_paths "staged diff" "${staged_paths[@]}"
-          if ! git diff --quiet --; then
-            reject "worktree contains unstaged changes after staging"
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Prepare UpdateBar $VERSION release"
-          git push --force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA" origin "HEAD:refs/heads/$HEAD_REF"
 
   macos:
     needs: [policy, version]

@@ -27,7 +27,7 @@ usage() {
 Usage:
   Scripts/setup-release-secrets.sh
 
-Reads every required release credential from the environment, falling back to
+Reads the Apple, Sparkle and R2 credentials listed below from the environment, falling back to
 .env.release.local (override with UPDATEBAR_RELEASE_ENV_FILE). Exported values
 always win over the file, and the file is never committed.
 
@@ -39,6 +39,9 @@ Release environment secrets (masked):
   APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD
   APPLE_NOTARY_KEY_P8_BASE64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID
   R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY SPARKLE_PRIVATE_ED_KEY
+
+Provision the independent CLI checksum signing key and Homebrew App credentials
+separately as described in docs/release.md.
 
 Release environment credentials are written under the same names, overwriting
 anything already stored there. Nothing is uploaded unless every value is
