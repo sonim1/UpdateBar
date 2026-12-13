@@ -292,8 +292,8 @@ def validate(workflow)
 
   assert(macos["runs-on"] == "macos-15" && !macos.key?("container"), "macos runner must remain macos-15")
   assert(macos["timeout-minutes"] == 30, "macos quality and GUI checks must have a bounded timeout")
-  assert(action_step(macos, "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1") == {
-    "uses" => "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+  assert(action_step(macos, "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce") == {
+    "uses" => "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "with" => { "node-version" => 24 },
   }, "macos Node tooling must not share an npm cache across trust lanes")
   assert(action_step(macos, "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9") == {
@@ -345,8 +345,8 @@ def validate(workflow)
     "matrix" => { "node-version" => ["22.13.0", "22.x", "24.x", "26.x"] },
   }, "TUI must test its minimum Node runtime and every supported release line independently")
   assert(tui.fetch("steps").length == 4, "TUI runtime checks must only guard, checkout, install Node, and run the smoke")
-  assert(action_step(tui, "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1") == {
-    "uses" => "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+  assert(action_step(tui, "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce") == {
+    "uses" => "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "with" => { "node-version" => "${{ matrix.node-version }}" },
   }, "TUI must use each matrix runtime without sharing an npm cache")
   assert(named_step(tui, "TUI runtime checks") == {
@@ -389,7 +389,7 @@ mutations = {
     named_step(value.fetch("jobs").fetch("macos"), "Upload E2E evidence")["uses"] = "actions/upload-artifact@v4"
   },
   "unsupported macOS Node runtime" => ->(value) {
-    action_step(value.fetch("jobs").fetch("macos"), "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1").fetch("with")["node-version"] = 20
+    action_step(value.fetch("jobs").fetch("macos"), "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce").fetch("with")["node-version"] = 20
   },
   "missing minimum Node runtime" => ->(value) {
     value.fetch("jobs").fetch("tui").fetch("strategy").fetch("matrix").fetch("node-version").delete("22.13.0")
