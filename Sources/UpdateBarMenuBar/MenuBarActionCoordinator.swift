@@ -36,6 +36,7 @@ public enum MenuBarActionOutcome: Equatable {
 public final class MenuBarActionCoordinator {
     public private(set) var activeAction: MenuBarActiveAction?
     public private(set) var lastActionNotice: String?
+    public private(set) var lastItemsNotice: String?
     public private(set) var lastUpdateProgress = MenuBarItemProgress()
     public private(set) var lastUpdateWasStopped = false
 
@@ -50,6 +51,7 @@ public final class MenuBarActionCoordinator {
             title: title, token: CancellationToken(), isUpdate: isUpdate)
         activeAction = action
         lastActionNotice = nil
+        lastItemsNotice = nil
         return action
     }
 
@@ -84,5 +86,9 @@ public final class MenuBarActionCoordinator {
         case .failed:
             lastActionNotice = "Failed: \(action.title)"
         }
+        // Items already shows a result summary when the runner supplied progress.
+        let hasSummary = action.isUpdate && !action.progress.isEmpty
+        lastItemsNotice =
+            hasSummary && outcome == .finished && !action.isStopRequested ? nil : lastActionNotice
     }
 }

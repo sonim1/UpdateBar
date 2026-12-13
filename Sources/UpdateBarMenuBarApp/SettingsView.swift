@@ -83,7 +83,15 @@
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        header
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Settings")
+                                .font(.system(size: 22, weight: .semibold))
+                            if !model.isRunning && !model.pendingChanges.isEmpty {
+                                Text(model.statusLabel)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         section("Daily maintenance") {
                             Picker("Action", selection: $model.scheduleMode) {
                                 Text("Off").tag(ScheduleMode.off)
@@ -101,13 +109,13 @@
                             .disabled(model.scheduleMode == .off)
                             .accessibilityIdentifier("settings-schedule-time")
                             Text(
-                                "Runs once a day while UpdateBar is open. Missed runs start after your Mac wakes or the current task finishes."
+                                "Keep UpdateBar open for daily runs. If your Mac is asleep or a task is running, UpdateBar waits until it can start."
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             if model.scheduleMode == .checkAndUpdate {
                                 Text(
-                                    "Only approved, enabled, unpinned items with an available update will be updated. Commands are never approved automatically."
+                                    "Only enabled, unpinned tools with approved commands can update. You approve each command in Items."
                                 )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -135,66 +143,44 @@
                             .accessibilityIdentifier("settings-max-concurrent")
                         }
                         section("UpdateBar app") {
-                            LabeledContent("Current version") {
-                                Text(
-                                    model.build.isEmpty || model.build == "—"
-                                        ? model.version : "\(model.version) (\(model.build))"
-                                )
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Image(nsImage: NSApp.applicationIconImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 32, height: 32)
+                                    .accessibilityHidden(true)
+                                LabeledContent("Current version") {
+                                    Text(
+                                        model.build.isEmpty || model.build == "—"
+                                            ? model.version : "\(model.version) (\(model.build))"
+                                    )
+                                    .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Check for Updates", action: model.onCheckForUpdates)
                             }
-                            Button("Check for Updates", action: model.onCheckForUpdates)
-                                .buttonStyle(.borderedProminent)
                         }
                     }
-                    .padding(28)
+                    .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Divider()
                 HStack(spacing: 8) {
+                    Text(model.status)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
                     Button("Reload", action: model.onReload)
                     Button("Save", action: model.onSave)
                         .buttonStyle(.borderedProminent)
                         .disabled(!model.canSave)
                         .accessibilityIdentifier("settings-save")
-                    Text(model.status)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 20)
                 .padding(.vertical, 16)
             }
             .disabled(model.isRunning)
             .background(Color(nsColor: .windowBackgroundColor))
-        }
-
-        private var header: some View {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("UpdateBar").font(.title2.weight(.semibold))
-                    Text("Preferences")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(model.statusLabel)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        statusColor.opacity(0.14),
-                        in: Capsule()
-                    )
-                    .foregroundStyle(statusColor)
-            }
-        }
-
-        private var statusColor: Color {
-            model.isRunning || model.validationMessage != nil ? .orange : .secondary
         }
 
         private func section<Content: View>(

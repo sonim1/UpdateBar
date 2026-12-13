@@ -8,6 +8,28 @@
 
     @MainActor
     final class ItemsDashboardControllerTests: XCTestCase {
+        func testItemsHeaderAndProgressDistinguishActiveAndFinishedWork() {
+            let store = ItemsDashboardStore(
+                service: ItemsRecordingService(), onChanged: {}, actions: actions()
+            )
+            var snapshot = model(items: [item("tool")])
+            store.apply(snapshot)
+            XCTAssertEqual(store.toolbarSubtitle, "1 tracked tool")
+            var progress = MenuBarItemProgress()
+            progress.apply(.planned([planItem("tool"), planItem("other")]))
+            progress.apply(.itemStarted(id: "tool", name: "Tool"))
+            snapshot.update(
+                state: state([item("tool"), item("other")]), approvals: [:], progress: progress,
+                activeActionTitle: "Updating tools", isUpdateAction: true
+            )
+            store.apply(snapshot)
+            XCTAssertEqual(store.progressSubtitle, "0 of 2 finished · 1 running")
+            progress.apply(.itemFinished(result("tool", outcome: .failed)))
+            snapshot.update(state: snapshot.state, approvals: [:], progress: progress)
+            store.apply(snapshot)
+            XCTAssertEqual(store.progressSubtitle, "1 of 2 finished · 1 failed")
+        }
+
         func testApplyPreservesAcknowledgementAcrossProgressTicksAndRevalidatesChanges() {
             let store = ItemsDashboardStore(
                 service: ItemsRecordingService(), onChanged: {}, actions: actions()

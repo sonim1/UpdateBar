@@ -172,6 +172,7 @@ Load command 1
       cmdsize 48
          path @executable_path/../Frameworks (offset 12)
 OUT
+    printf '%262144s\n' 'more load commands'
     ;;
   *) exit 2 ;;
 esac

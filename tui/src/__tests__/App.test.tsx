@@ -105,7 +105,7 @@ describe('App', () => {
     await waitForFrame(view, 'last checked: 2026-06-30T01:00:00Z');
 
     expect(view.lastFrame()).toContain('last checked: 2026-06-30T01:00:00Z');
-    expect(view.lastFrame()).toContain('Check Now refreshes tool checks');
+    expect(view.lastFrame()).toContain('Choose Check Now to refresh versions.');
   });
 
   it('does not describe failed status loads as still loading', async () => {
@@ -230,9 +230,37 @@ describe('App', () => {
     view.stdin.write('\r');
     await waitForFrame(view, 'brew.gh');
 
-    expect(view.lastFrame()).toContain('brew.gh');
+    expect(view.lastFrame()).toContain('› [ ] brew.gh');
     expect(view.lastFrame()).toContain('known.node');
     expect(view.lastFrame()).toContain('check-only');
+    expect(view.lastFrame()).not.toContain('Snapshot generated');
+    expect(view.lastFrame()).not.toContain('showing 1-2 of 2');
+
+    view.stdin.write('\u001B[B');
+    await waitForFrame(view, '›  -  known.node');
+    expect(view.lastFrame()).toContain('source: node');
+    expect(view.lastFrame()).not.toContain('cloud-devops');
+  });
+
+  it('keeps the scan cursor and shortcuts visible in a narrow terminal', async () => {
+    const {candidates: [tool]} = await createClient().scan();
+    const candidates = Array.from({length: 10}, (_, index) => ({
+      ...tool, id: `brew.tool-${index}`, name: 'Sample command line tool'
+    }));
+    const view = render(<App client={createClient({async scan() { return {candidates, errors: []}; }})} />);
+    Object.defineProperty(view.stdout, 'columns', {value: 40});
+    await waitForFrame(view, 'Scan & Add');
+    view.stdin.write('\u001B[B');
+    await waitForFrame(view, '› Scan & Add');
+    view.stdin.write('\r');
+    await waitForFrame(view, 'brew.tool-7');
+
+    const frame = view.lastFrame() ?? '';
+    expect(frame).toContain('› [ ] brew.tool-0');
+    expect(frame).toContain('showing 1-8 of 10');
+    expect(frame).toContain('enter add');
+    expect(frame.split('\n').length).toBeLessThanOrEqual(21);
+    view.unmount();
   });
 
   it('opens prompts from the menu', async () => {
@@ -249,15 +277,16 @@ describe('App', () => {
     await waitForFrame(view, 'Prompt Templates');
 
     expect(view.lastFrame()).toContain('Prompt Templates');
-    expect(view.lastFrame()).toContain('LLM prompt: npm / JS package');
+    expect(view.lastFrame()).toContain('› npm / JS package');
+    expect(view.lastFrame()).not.toContain('Prompt for tool: "<tool>"');
     expect(view.lastFrame()).toContain('Tool name:');
   });
 
   it.each([
-    ['npm / JS package', 0],
-    ['Homebrew package', 1],
-    ['GitHub release tool', 2]
-  ])('generates the %s prompt with positional validation input', async (_template, templateIndex) => {
+    ['npm', 0],
+    ['brew', 1],
+    ['github_release', 2]
+  ])('generates the %s prompt with positional validation input', async (source, templateIndex) => {
     const client = createClient();
     const view = render(<App client={client} />);
 
@@ -279,6 +308,8 @@ describe('App', () => {
     await waitForFrame(view, 'Prompt for tool: "claude-code"');
 
     expect(view.lastFrame()).toContain('Prompt for tool: "claude-code"');
+    expect(view.lastFrame()).toContain(`source.kind "${source}"`);
+    expect(view.lastFrame()).toContain('untrusted with no approved commands');
     expect(view.lastFrame()).toContain('updatebar validate /tmp/claude-code.json --json --explain');
     expect(view.lastFrame()).not.toContain('updatebar validate --from');
   });
@@ -576,12 +607,13 @@ describe('App', () => {
     await waitForFrame(secondView, 'brew.gh · 2.74.0 → 2.75.0 · updated');
 
     expect(secondView.lastFrame()).toContain('Stored history');
+    expect(secondView.lastFrame()).toContain('› x · failed · 2026-06-30T00:00:01Z');
     expect(secondView.lastFrame()).toContain('brew.gh · 2.74.0 → 2.75.0 · updated');
     expect(secondView.lastFrame()).toContain('target 2.75.0 · exit 0 · error:');
     expect(secondView.lastFrame()).toContain('[REDACTED]');
     expect(secondView.lastFrame()).not.toContain(secret);
-    expect(secondView.lastFrame().indexOf('2026-06-30T00:00:01Z · x')).toBeLessThan(
-      secondView.lastFrame().indexOf('2026-06-30T00:00:00Z · brew.gh')
+    expect(secondView.lastFrame().indexOf('2026-06-30T00:00:01Z')).toBeLessThan(
+      secondView.lastFrame().indexOf('2026-06-30T00:00:00Z')
     );
     secondView.unmount();
   });
@@ -1429,7 +1461,8 @@ describe('App', () => {
     view.stdin.write('\u001B[B');
     await wait();
     view.stdin.write('\r');
-    await waitForFrame(view, 'checked 1 items');
+    await waitForFrame(view, 'checked 1 item');
+    expect(view.lastFrame()).not.toContain('checked 1 items');
 
     expect(view.lastFrame()).not.toContain('outdated: 0');
     expect(view.lastFrame()).not.toContain('errors: 0');
@@ -1841,13 +1874,17 @@ describe('App', () => {
     view.stdin.write('\r');
     await waitForFrame(view, 'Select updates to run');
     expect(view.lastFrame()).toContain('selected: 2/2');
+    expect(view.lastFrame()).toContain('› [x] brew.gh');
 
     view.stdin.write('\u001B[B');
     await wait();
     view.stdin.write(' ');
     await waitForFrame(view, 'selected: 1/2');
+    expect(view.lastFrame()).toContain('› [ ] npm.typescript');
     view.stdin.write('\r');
     await waitForFrame(view, 'Run selected updates now?');
+    expect(view.lastFrame()).toContain('1 selected · brew.gh');
+    expect(view.lastFrame()).not.toContain('npm.typescript');
     view.stdin.write('\r');
     await waitForFrame(view, 'finished · updated 1/1');
 
@@ -1943,6 +1980,12 @@ describe('App', () => {
     await waitForFrame(view, 'status unavailable');
 
     expect(view.lastFrame()).not.toContain('brew.gh · gh · 2.74.0 → 2.75.0');
+    expect(view.lastFrame()).not.toContain('No outdated items');
+    expect(view.lastFrame()).not.toContain('space mark');
+    view.stdin.write('\r');
+    await flushInput();
+    expect(view.lastFrame()).toContain('status unavailable');
+    expect(view.lastFrame()).not.toContain('No outdated items');
   });
 
   it('does not run updates when no outdated items are selectable', async () => {

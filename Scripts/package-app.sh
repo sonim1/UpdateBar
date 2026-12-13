@@ -281,7 +281,7 @@ validate_runtime_linkage() {
     fail "packaged UpdateBar executable does not reference @rpath/Sparkle.framework"
   fi
   load_commands="$("$OTOOL_BIN" -l "$executable")"
-  if ! printf '%s\n' "$load_commands" | grep -Fq "path @executable_path/../Frameworks "; then
+  if [[ "$load_commands" != *"path @executable_path/../Frameworks "* ]]; then
     fail "packaged UpdateBar executable is missing @executable_path/../Frameworks LC_RPATH"
   fi
 }

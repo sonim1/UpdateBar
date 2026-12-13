@@ -3,7 +3,7 @@ set -euo pipefail
 
 TAR_BIN="${1:-tar}"
 
-if "$TAR_BIN" --version 2>/dev/null | grep -qi "gnu tar"; then
+if "$TAR_BIN" --version 2>/dev/null | grep -i "gnu tar" >/dev/null; then
   printf '%s\n' \
     --format ustar \
     --owner=0 \

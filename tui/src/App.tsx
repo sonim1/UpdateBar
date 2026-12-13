@@ -26,9 +26,8 @@ type MenuAction =
   | 'view-history'
   | 'quit';
 type PromptTemplate = {
-  id: string;
   title: string;
-  lines: (tool: string) => string[];
+  source: 'npm' | 'brew' | 'github_release';
 };
 type SummaryCountField<TKey extends string> = readonly [TKey, string];
 type CheckSummaryCountKey = Exclude<Extract<keyof CheckReport['summary'], string>, 'total'>;
@@ -150,7 +149,7 @@ export function App({client: providedClient}: AppProps) {
         return;
       }
       if (screen === 'select-update') {
-        handleUpdateSelectionInput(_input, key);
+        if (status) handleUpdateSelectionInput(_input, key);
         return;
       }
       if (screen === 'confirm-update') {
@@ -559,12 +558,17 @@ export function App({client: providedClient}: AppProps) {
     setAbortController(undefined);
   }
 
+  const updateTargets = screen === 'select-update' ? updateCandidates(status) : [];
+  const emptyList = (screen === 'scan' && !scanReport?.candidates.length)
+    || (screen === 'history' && !history?.length)
+    || (screen === 'select-update' && !updateTargets.length);
+
   return (
     <Box flexDirection="column">
       <Text bold>UpdateBar</Text>
       {error && <Text color="red">{redactSecrets(error)}</Text>}
       {notice && <Text color="yellow">{redactSecrets(notice)}</Text>}
-      <StatusLine status={status} unavailable={statusUnavailable} />
+      <StatusLine status={status} unavailable={statusUnavailable} screen={screen} />
       {screen === 'menu' && (
         <Box flexDirection="column" marginTop={1}>
           {MENU_ITEMS.map((item, index) => (
@@ -586,23 +590,25 @@ export function App({client: providedClient}: AppProps) {
       {screen === 'scan' && (
         <ScanList report={scanReport} selectedIds={selectedScanIds} cursorIndex={scanIndex} />
       )}
-      {screen === 'select-update' && (
+      {screen === 'select-update' && status && (
         <UpdateTargetList
-          items={updateCandidates(status)}
+          items={updateTargets}
           selectedIds={selectedUpdateIds}
           cursorIndex={updateIndex}
         />
       )}
       {screen === 'confirm-update' && (
         <Box flexDirection="column" marginTop={1}>
-          <Text color="yellow">Run selected updates now?</Text>
-          <Text dimColor>{`${selectedUpdateIds.size} selected outdated item(s) will run.`}</Text>
+          <Text bold color="yellow">Run selected updates now?</Text>
+          <Text>{selectedUpdateIds.size} selected · {redactSecrets([...selectedUpdateIds].slice(0, 8).join(', '))}
+            {selectedUpdateIds.size > 8 ? ` and ${selectedUpdateIds.size - 8} more` : ''}
+          </Text>
         </Box>
       )}
       {screen === 'config-path' && (
         <Box flexDirection="column" marginTop={1}>
           <Text>{`config path: ${getConfigPath()}`}</Text>
-          <Text>open this file in your editor to inspect configuration</Text>
+          <Text dimColor>Open this file in your editor to review settings.</Text>
         </Box>
       )}
       {screen === 'prompts' && (
@@ -613,8 +619,7 @@ export function App({client: providedClient}: AppProps) {
       )}
       {(screen === 'logs' || screen === 'updating') && (
         <Box flexDirection="column" marginTop={1}>
-          <Text dimColor>Session output</Text>
-          {screen === 'updating' && <Text color="yellow">Running updates. Press c to cancel.</Text>}
+          <Text bold>{screen === 'updating' ? 'Running updates' : 'Session output'}</Text>
           {logs.length === 0 ? (
             <Text dimColor>No logs yet</Text>
           ) : (
@@ -624,20 +629,30 @@ export function App({client: providedClient}: AppProps) {
           )}
         </Box>
       )}
-      <Text dimColor>
-        {canUseKeyboard ? helpText(screen, abortController !== undefined) : 'non-interactive terminal'}
-      </Text>
+      <Box marginTop={1}>
+        <Text dimColor>
+          {canUseKeyboard ? helpText(screen, abortController !== undefined, emptyList) : 'non-interactive terminal'}
+        </Text>
+      </Box>
     </Box>
   );
 }
 
-function StatusLine({status, unavailable}: {status: StatusSnapshot | undefined; unavailable: boolean}) {
+function StatusLine({status, unavailable, screen}: {status: StatusSnapshot | undefined; unavailable: boolean; screen: Screen}) {
   if (unavailable) return <Text dimColor>Status unavailable</Text>;
   if (!status) return <Text dimColor>Loading status...</Text>;
   return (
     <Box flexDirection="column">
       <Text>{formatStatusSummary(status)}</Text>
-      <Text dimColor>{`Snapshot generated: ${status.generated_at} · Check Now refreshes tool checks`}</Text>
+      {(screen === 'menu' || screen === 'status') && (
+        <Text dimColor>{`Snapshot generated: ${status.generated_at}`}</Text>
+      )}
+      {screen === 'status' && status.items.length > 0 && (
+        <Text dimColor>Choose Check Now to refresh versions.</Text>
+      )}
+      {screen === 'menu' && status.summary.total === 0 && (
+        <Text>Start with Scan &amp; Add to find installed tools.</Text>
+      )}
     </Box>
   );
 }
@@ -658,19 +673,10 @@ function formatStatusSummary(status: StatusSnapshot) {
 
 function StatusList({status}: {status: StatusSnapshot | undefined}) {
   if (!status) return null;
-  const lines = status.items;
-  const rows = lines.length
-    ? lines
-    : [{
-        id: 'no items',
-        name: 'run scan + init first',
-        category: 'n/a',
-        status: 'ok',
-        pinned: false
-      } as StatusItem];
   return (
     <Box flexDirection="column" marginTop={1}>
-      {rows.map(item => (
+      {status.items.length === 0 && <Text>No tools tracked yet. Choose Scan &amp; Add from the menu.</Text>}
+      {status.items.map(item => (
         <Text key={item.id} color={statusColor(item.status)}>
           {renderStatusRow(item)}
         </Text>
@@ -688,27 +694,20 @@ function HistoryList({
   cursorIndex: number;
   unavailable: boolean;
 }) {
-  if (events === undefined) return <Text dimColor>Loading recorded history...</Text>;
   if (unavailable) return <Text dimColor>Recorded history unavailable</Text>;
+  if (events === undefined) return <Text dimColor>Loading recorded history...</Text>;
   if (events.length === 0) return <Text dimColor>No recorded history yet</Text>;
   const visibleRows = getVisibleRows([...events].reverse(), cursorIndex, 8);
-  const firstVisibleRow = visibleRows[0]?.row;
-  const lastVisibleRow = visibleRows.at(-1)?.row;
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text bold>Stored history</Text>
-      <Text dimColor>{`showing ${
-        typeof firstVisibleRow === 'number' ? firstVisibleRow + 1 : 0
-      }-${
-        typeof lastVisibleRow === 'number' ? lastVisibleRow + 1 : 0
-      } of ${events.length}`}</Text>
+      <Text bold>Stored history{pageLabel(visibleRows, events.length)}</Text>
       {visibleRows.map(({row, item}) => (
         <Text
           key={`${item.at}-${item.event}-${item.id ?? 'event'}-${row}`}
           color={row === cursorIndex ? 'cyan' : undefined}
           wrap="truncate-end"
         >
-          {renderHistoryEvent(item)}
+          {row === cursorIndex ? '› ' : '  '}{renderHistoryEvent(item)}
         </Text>
       ))}
       <Text dimColor>Full diagnostics: updatebar history</Text>
@@ -720,7 +719,7 @@ function renderHistoryEvent(event: HistoryEvent) {
   if (event.event === 'check_finished') {
     const detail = typeof event.outdated === 'number' ? `${event.outdated} outdated` : 'check completed';
     const error = event.error ? ` · error: ${event.error}` : '';
-    return sanitizeHistoryText(`${event.at} · check finished · ${detail}${error}`);
+    return sanitizeHistoryText(`check finished · ${detail} · ${event.at}${error}`);
   }
 
   const subject = event.id ?? event.target ?? 'update';
@@ -729,7 +728,7 @@ function renderHistoryEvent(event: HistoryEvent) {
   const target = event.target && event.target !== subject ? ` · target ${event.target}` : '';
   const exit = typeof event.command_exit_code === 'number' ? ` · exit ${event.command_exit_code}` : '';
   const error = event.error ? ` · error: ${event.error}` : '';
-  return sanitizeHistoryText(`${event.at} · ${subject}${detail ? ` · ${detail}` : ''}${target}${exit}${error}`);
+  return sanitizeHistoryText(`${subject}${detail ? ` · ${detail}` : ''} · ${event.at}${target}${exit}${error}`);
 }
 
 function sanitizeHistoryText(text: string) {
@@ -737,10 +736,7 @@ function sanitizeHistoryText(text: string) {
 }
 
 function renderStatusRow(item: StatusItem) {
-  if (item.id === 'no items') {
-    return <Text italic>no items tracked yet</Text>;
-  }
-  const version = [item.current, item.latest]
+  const version = [item.current, item.current === item.latest ? undefined : item.latest]
     .filter(value => Boolean(value))
     .map(value => value?.trim())
     .join(' → ');
@@ -782,22 +778,25 @@ function ScanList({
   const importableCount = report.candidates.filter(canRegister).length;
   const reviewCount = report.candidates.length - importableCount;
   const visibleRows = getVisibleRows(report.candidates, cursorIndex, 8);
-  const firstVisibleRow = visibleRows[0]?.row;
-  const lastVisibleRow = visibleRows.at(-1)?.row;
+  const focused = report.candidates[cursorIndex];
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text dimColor>{`importable: ${selectedIds.size}/${importableCount}`}</Text>
-      <Text dimColor>{`needs review: ${reviewCount}`}</Text>
-      <Text dimColor>{`showing ${
-        typeof firstVisibleRow === 'number' ? firstVisibleRow + 1 : 0
-      }-${
-        typeof lastVisibleRow === 'number' ? lastVisibleRow + 1 : 0
-      } of ${report.candidates.length}`}</Text>
+      <Text bold>Scan &amp; Add{pageLabel(visibleRows, report.candidates.length)}</Text>
+      <Text dimColor>{`importable: ${selectedIds.size}/${importableCount} · needs review: ${reviewCount}`}</Text>
       {visibleRows.map(({row, item: candidate}) => (
-        <Text key={candidate.id} color={row === cursorIndex ? 'cyan' : undefined}>
+        <Text
+          key={candidate.id}
+          color={row === cursorIndex ? 'cyan' : undefined}
+          wrap={row === cursorIndex ? 'wrap' : 'truncate-end'}
+        >
+          {row === cursorIndex ? '› ' : '  '}
           {renderScanRow(candidate, selectedIds.has(candidate.id))}
         </Text>
       ))}
+      <Text dimColor>{redactSecrets([
+        focused.name, focused.category, focused.detector,
+        !canRegister(focused) && focused.source_ref ? `source: ${focused.source_ref}` : ''
+      ].filter(Boolean).join(' · '))}</Text>
       {report.errors.map(error => (
         <Text key={`${error.detector}-${error.message}`} color="yellow">
           {redactSecrets(`${error.detector}: ${error.message}`)}
@@ -825,19 +824,17 @@ function UpdateTargetList({
     );
   }
   const visibleRows = getVisibleRows(items, cursorIndex, 8);
-  const firstVisibleRow = visibleRows[0]?.row;
-  const lastVisibleRow = visibleRows.at(-1)?.row;
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text color="yellow">Select updates to run</Text>
+      <Text bold>Select updates to run{pageLabel(visibleRows, items.length)}</Text>
       <Text dimColor>{`selected: ${selectedIds.size}/${items.length}`}</Text>
-      <Text dimColor>{`showing ${
-        typeof firstVisibleRow === 'number' ? firstVisibleRow + 1 : 0
-      }-${
-        typeof lastVisibleRow === 'number' ? lastVisibleRow + 1 : 0
-      } of ${items.length}`}</Text>
       {visibleRows.map(({row, item}) => (
-        <Text key={item.id} color={row === cursorIndex ? 'cyan' : undefined}>
+        <Text
+          key={item.id}
+          color={row === cursorIndex ? 'cyan' : undefined}
+          wrap={row === cursorIndex ? 'wrap' : 'truncate-end'}
+        >
+          {row === cursorIndex ? '› ' : '  '}
           {renderUpdateTargetRow(item, selectedIds.has(item.id))}
         </Text>
       ))}
@@ -857,15 +854,19 @@ function getVisibleRows<T>(items: T[], cursorIndex: number, maxLines: number) {
     .map((item, index) => ({row: index + start, item}));
 }
 
+function pageLabel(rows: Array<{row: number}>, total: number) {
+  if (rows.length === total) return '';
+  return ` · showing ${rows[0].row + 1}-${rows[rows.length - 1].row + 1} of ${total}`;
+}
+
 function scanMarker(candidate: ScanCandidate, selected: boolean) {
-  if (!canRegister(candidate)) return '-';
+  if (!canRegister(candidate)) return ' - ';
   return selected ? '[x]' : '[ ]';
 }
 
 function renderScanRow(candidate: ScanCandidate, selected: boolean) {
   const version = candidate.installed_version ? ` ${candidate.installed_version}` : '';
-  const source = !canRegister(candidate) && candidate.source_ref ? ` · source: ${candidate.source_ref}` : '';
-  return redactSecrets(`${scanMarker(candidate, selected)} ${candidate.id} · ${candidate.name}${version} · ${candidate.category} · ${candidate.detector} · ${candidate.capability}${source}`);
+  return redactSecrets(`${scanMarker(candidate, selected)} ${candidate.id}${version} · ${candidate.capability}`);
 }
 
 function renderUpdateTargetRow(item: StatusItem, selected: boolean) {
@@ -889,24 +890,21 @@ function PromptScreen({
   selectedIndex: number;
 }) {
   const selectedTemplate = PROMPT_TEMPLATES[selectedIndex] ?? PROMPT_TEMPLATES[0];
-  const resolvedTool = toolName.trim() || '<tool>';
-  const lines = selectedTemplate.lines(resolvedTool);
+  const lines = toolName.trim() ? promptLines(toolName.trim(), selectedTemplate.source) : [];
   return (
     <Box flexDirection="column" marginTop={1}>
       <Text bold>Prompt Templates</Text>
-      <Text>{`Tool name: ${toolName}`}</Text>
-      <Text dimColor>Type your tool name, select a template, and copy the lines.</Text>
+      <Text>{`Tool name: ${redactSecrets(toolName)}`}</Text>
       {PROMPT_TEMPLATES.map((template, index) => (
-        <Text key={template.id} color={index === selectedIndex ? 'cyan' : undefined}>
+        <Text key={template.source} color={index === selectedIndex ? 'cyan' : undefined}>
           {index === selectedIndex ? '› ' : '  '}
           {template.title}
         </Text>
       ))}
-      <Text>{selectedTemplate.title}</Text>
+      <Text dimColor>{lines.length ? 'Copy this prompt into your coding assistant.' : 'Type a tool name to preview the prompt.'}</Text>
       {lines.map((line, lineIndex) => (
-        <Text key={`${selectedTemplate.id}-${lineIndex}`}>{redactSecrets(line)}</Text>
+        <Text key={`${selectedTemplate.source}-${lineIndex}`}>{redactSecrets(line)}</Text>
       ))}
-      <Text dimColor>Press ↑/↓ to change template.</Text>
     </Box>
   );
 }
@@ -916,67 +914,23 @@ function canRegister(candidate: ScanCandidate) {
 }
 
 const PROMPT_TEMPLATES: PromptTemplate[] = [
-  {
-    id: 'npm',
-    title: 'LLM prompt: npm / JS package',
-    lines: toolName => {
-      const quotedTool = shellQuoted(toolName);
-      const safeName = fileSafe(toolName);
-      return [
-        `Prompt for tool: ${quotedTool}`,
-        'You are updating UpdateBar recipes.',
-        'Write a complete UpdateBar single-item manifest JSON for this tool in one shot.',
-        'Use schema_version: 1 and keep all command fields explicit and no secrets.',
-        'Use id, name, and source.ref set to the tool name.',
-        `After receiving the JSON, I will run:`,
-        `  updatebar validate /tmp/${safeName}.json --json --explain`,
-        `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
-        `  updatebar add --from /tmp/${safeName}.json --json`
-      ];
-    }
-  },
-  {
-    id: 'brew',
-    title: 'LLM prompt: Homebrew package',
-    lines: toolName => {
-      const quotedTool = shellQuoted(toolName);
-      const safeName = fileSafe(toolName);
-      return [
-        `Prompt for tool: ${quotedTool}`,
-        'You are updating UpdateBar recipes.',
-        'Write a complete UpdateBar single-item manifest JSON for this tool in one shot.',
-        'Use schema_version: 1 and include check/latest/update commands for Homebrew.',
-        'Use id, name, and source.ref set to the tool name.',
-        `After receiving the JSON, I will run:`,
-        `  updatebar validate /tmp/${safeName}.json --json --explain`,
-        `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
-        `  updatebar add --from /tmp/${safeName}.json --json`
-      ];
-    }
-  },
-  {
-    id: 'github',
-    title: 'LLM prompt: GitHub release tool',
-    lines: toolName => {
-      const quotedTool = shellQuoted(toolName);
-      const safeName = fileSafe(toolName);
-      return [
-        `Prompt for tool: ${quotedTool}`,
-        'You are updating UpdateBar recipes.',
-        'Write a complete UpdateBar single-item manifest JSON for this tool in one shot.',
-        'Use schema_version: 1 and include commands/flow for GitHub release checks.',
-        'Use id, name, and source.ref set to the tool name.',
-        `After receiving the JSON, I will run:`,
-        `  updatebar validate /tmp/${safeName}.json --json --explain`,
-        `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
-        `  updatebar add --from /tmp/${safeName}.json --json`
-      ];
-    }
-  }
+  {title: 'npm / JS package', source: 'npm'},
+  {title: 'Homebrew package', source: 'brew'},
+  {title: 'GitHub release tool', source: 'github_release'}
 ];
 
-function shellQuoted(value: string) {
-  return JSON.stringify(value);
+function promptLines(tool: string, source: PromptTemplate['source']) {
+  const safeName = fileSafe(tool);
+  return [
+    `Prompt for tool: ${JSON.stringify(tool)}`,
+    `Write a single-item UpdateBar JSON manifest with source.kind "${source}".`,
+    'Follow updatebar schema and updatebar guide recipe. Use schema_version 1.',
+    'Keep the recipe untrusted with no approved commands or secrets.',
+    'Return the JSON only. I will review it and run these commands myself.',
+    `  updatebar validate /tmp/${safeName}.json --json --explain`,
+    `  updatebar add --from /tmp/${safeName}.json --json --dry-run`,
+    `  updatebar add --from /tmp/${safeName}.json --json`
+  ];
 }
 
 function fileSafe(value: string) {
@@ -989,18 +943,16 @@ function fileSafe(value: string) {
     || 'tool';
 }
 
-function helpText(screen: Screen, canCancel: boolean) {
+function helpText(screen: Screen, canCancel: boolean, emptyList: boolean) {
   if (canCancel) return 'c/q cancel';
-  if (screen === 'scan') {
-    return '↑/↓ navigate · a all · A clear · space select · enter add · m menu · q quit';
+  if (emptyList) return 'm menu · q quit';
+  if (screen === 'scan' || screen === 'select-update') {
+    return `↑/↓ move · space mark · a all · A clear\nenter ${screen === 'scan' ? 'add' : 'review'} · m menu · q quit`;
   }
   if (screen === 'prompts') {
-    return '↑/↓ select template · type tool name · esc menu · ctrl+c quit';
+    return '↑/↓ template · esc menu · ctrl+c quit';
   }
   if (screen === 'history') return '↑/↓ navigate · m menu · q quit';
-  if (screen === 'select-update') {
-    return '↑/↓ navigate · a all · A clear · space select · enter confirm · m menu · q quit';
-  }
   if (screen === 'confirm-update') return 'enter run · esc cancel · m menu · q quit';
   if (screen !== 'menu') return 'm menu · q quit';
   return '↑/↓ navigate · enter select · q quit';
@@ -1033,7 +985,7 @@ function describeEvent(event: MachineEvent) {
 
 function checkSummaryLines(report: CheckReport) {
   const lines = [
-    `checked ${report.summary.total} items`
+    `checked ${report.summary.total} ${report.summary.total === 1 ? 'item' : 'items'}`
   ];
 
   for (const [key, label] of CHECK_SUMMARY_COUNT_FIELDS) {

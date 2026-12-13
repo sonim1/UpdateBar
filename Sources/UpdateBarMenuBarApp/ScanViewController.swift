@@ -402,7 +402,7 @@
             infoIcon.setAccessibilityLabel(DashboardPresentationModel.scanTrackingHelp)
 
             let sectionTitle = NSTextField(labelWithString: "Scan & Add")
-            sectionTitle.font = .systemFont(ofSize: 20, weight: .semibold)
+            sectionTitle.font = .systemFont(ofSize: 22, weight: .semibold)
             let spacer = NSView()
             spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 

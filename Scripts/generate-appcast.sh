@@ -106,7 +106,7 @@ while IFS= read -r -d '' candidate; do tool="$candidate"; count=$((count+1)); do
 [[ "$count" == 1 ]] || fail "Expected exactly one Sparkle generate_appcast tool; found $count" 66
 root_real="$(cd "$ARTIFACT_ROOT" && pwd -P)"; tool_real="$(cd "$(dirname "$tool")" && pwd -P)/$(basename "$tool")"
 case "$tool_real" in "$root_real"/*) ;; *) fail "Sparkle tool escapes the artifact root" 66;; esac
-"$FILE_BIN" "$tool" | grep -q 'Mach-O' || fail "Sparkle generate_appcast is not a macOS executable" 66
+"$FILE_BIN" "$tool" | grep -F 'Mach-O' >/dev/null || fail "Sparkle generate_appcast is not a macOS executable" 66
 
 work="$(mktemp -d "$ROOT/dist/.generate-appcast-work.XXXXXX")"
 name="$(basename "$DMG")"; staged="$work/$name"; staged_checksum="$work/$name.sha256"; cp "$DMG" "$staged"

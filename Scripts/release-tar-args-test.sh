@@ -10,6 +10,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 cat >"$TMP_DIR/gnu-tar" <<'SH'
 #!/usr/bin/env bash
 echo "tar (GNU tar) 1.35"
+# The reader must drain the rest of the output even after an early match.
+printf '%262144s\n' trailer
 SH
 chmod +x "$TMP_DIR/gnu-tar"
 

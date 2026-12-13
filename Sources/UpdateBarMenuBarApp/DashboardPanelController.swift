@@ -14,7 +14,7 @@
         private let contentContainerViewController = NSViewController()
         private let overviewViewController = NSViewController()
         private let overviewHostingView: NSHostingView<AnyView> = NSHostingView(
-            rootView: AnyView(ProgressView().frame(minWidth: 620, minHeight: 420))
+            rootView: AnyView(ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity))
         )
         private let settingsViewController: SettingsViewController
         private let aboutViewController: AboutViewController

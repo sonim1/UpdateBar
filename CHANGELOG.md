@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.6.40 - 2026-12-13
+
+### Changed
+
+- Fit more tools in the Mac dashboard, make search easier to clear, and show one summary when an update finishes.
+- Simplify Overview and Settings, and distinguish loading from an empty list or a search with no matches.
+- Show selected tools before confirming a terminal update. Keep the cursor, results, and shortcuts readable in narrow terminals.
+- Update the terminal development tools and the GitHub Actions used for Node setup and Homebrew publication.
+
 ## 0.6.39 - 2026-12-02
 
 ### Changed

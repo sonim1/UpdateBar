@@ -19,24 +19,33 @@
 
             VStack(alignment: .leading, spacing: 18) {
                 Text("Overview")
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 22, weight: .semibold))
 
-                LazyVGrid(columns: metricColumns, alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: metricColumns, alignment: .leading, spacing: 0) {
                     ForEach(metrics.indices, id: \.self) { index in
                         tile(metrics[index])
                     }
                 }
+                .background(
+                    Color(nsColor: .controlBackgroundColor),
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Libraries updated")
+                        Text("Successful updates")
                             .font(.headline)
                         Spacer()
-                        Text("Last 30 days · \(totalUpdates)")
+                        Text("\(totalUpdates) in the last 30 days")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
-                    ZStack {
+                    if let chartEmptyMessage {
+                        Text(chartEmptyMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 110, maxHeight: .infinity)
+                    } else {
                         Chart(summary.updatesPerDay, id: \.day) { bucket in
                             BarMark(
                                 x: .value("Day", bucket.day, unit: .day),
@@ -52,23 +61,18 @@
                         .accessibilityChartDescriptor(
                             UpdatesChartDescriptor(buckets: summary.updatesPerDay)
                         )
-
-                        if let chartEmptyMessage {
-                            Text(chartEmptyMessage)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
+                        .frame(minHeight: 110)
                     }
-                    .frame(minHeight: 120)
                 }
                 .padding(14)
                 .background(
-                    .quaternary.opacity(0.5),
+                    Color(nsColor: .controlBackgroundColor),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                 )
             }
             .padding(20)
-            .frame(minWidth: 620, minHeight: 420, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
         }
 
         private var totalUpdates: Int {
@@ -80,7 +84,7 @@
                 return "No update history available"
             }
             if totalUpdates == 0 {
-                return "No updates in the last 30 days"
+                return "Completed updates will appear here."
             }
             return nil
         }
@@ -88,8 +92,8 @@
         private func tile(_ metric: DashboardMetricPresentation) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(metric.accessibilityLabel)
-                    .font(.caption)
-                    .foregroundStyle(.primary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     Image(systemName: metric.iconName)
@@ -104,10 +108,6 @@
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(
-                .quaternary.opacity(0.5),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
             .help(metric.help)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(metric.accessibilityLabel)

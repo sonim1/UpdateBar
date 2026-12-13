@@ -120,8 +120,8 @@
                 })
 
             XCTAssertEqual(buttons.count, 1)
-            XCTAssertEqual(title.stringValue, "Updates available")
-            XCTAssertEqual(detail.stringValue, "12 items · Open Items")
+            XCTAssertEqual(title.stringValue, "12 updates")
+            XCTAssertEqual(detail.stringValue, "Open Items")
             let bezel = try XCTUnwrap(button.cell).drawingRect(forBounds: button.bounds)
             let textBounds = button.convert(title.bounds, from: title)
                 .union(button.convert(detail.bounds, from: detail))
@@ -138,6 +138,19 @@
             controller.view.frame.size.width = 190
             controller.view.layoutSubtreeIfNeeded()
             XCTAssertLessThanOrEqual(button.frame.maxX, try XCTUnwrap(button.superview).bounds.maxX)
+        }
+
+        func testSingleUpdateUsesSingularSummary() throws {
+            let controller = DashboardSidebarViewController()
+            _ = controller.view
+            controller.apply(updateQueue: SidebarUpdateQueue(count: 1, items: [], overflowCount: 0))
+
+            let button = try XCTUnwrap(
+                findButtons(in: controller.view).first {
+                    $0.identifier?.rawValue == "sidebar-updates-summary"
+                })
+            XCTAssertEqual(button.accessibilityLabel(), "Open Items, 1 update available")
+            XCTAssertTrue(findTextFields(in: button).contains { $0.stringValue == "1 update" })
         }
 
         func testEmptyUpdateQueueRendersNoSummaryButton() {
