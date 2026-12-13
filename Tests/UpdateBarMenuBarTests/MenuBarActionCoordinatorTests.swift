@@ -128,8 +128,11 @@ final class MenuBarActionCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.lastUpdateProgress.completedCount, 2)
         XCTAssertEqual(coordinator.lastUpdateProgress.succeededIDs, ["success"])
         XCTAssertEqual(coordinator.lastUpdateProgress.failedIDs, ["failure"])
+        XCTAssertEqual(coordinator.lastActionNotice, "Finished: Updating")
+        XCTAssertNil(coordinator.lastItemsNotice)
         let check = try XCTUnwrap(coordinator.begin("Checking"))
         coordinator.finish(check, outcome: .finished)
+        XCTAssertEqual(coordinator.lastItemsNotice, "Finished: Checking")
         XCTAssertEqual(coordinator.lastUpdateProgress.failedIDs, ["failure"])
     }
 
@@ -143,6 +146,7 @@ final class MenuBarActionCoordinatorTests: XCTestCase {
         coordinator.finish(action, outcome: .finished)
 
         XCTAssertTrue(coordinator.lastUpdateWasStopped)
+        XCTAssertEqual(coordinator.lastItemsNotice, "Stopped after running items finished")
         XCTAssertEqual(coordinator.lastUpdateProgress.completedCount, 1)
         XCTAssertEqual(coordinator.lastUpdateProgress.totalCount, 2)
         XCTAssertEqual(coordinator.lastUpdateProgress.failedIDs, [])
@@ -161,6 +165,7 @@ final class MenuBarActionCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(coordinator.lastUpdateProgress.failedIDs, ["failure"])
         XCTAssertEqual(coordinator.lastActionNotice, "Failed: Rechecking before retry")
+        XCTAssertEqual(coordinator.lastItemsNotice, "Failed: Rechecking before retry")
     }
 
     private func planItem(id: String, decision: UpdatePlanDecision = .willUpdate) -> UpdatePlanItem

@@ -49,9 +49,9 @@
                 HStack(alignment: .center, spacing: ItemsLayout.regular) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Items")
-                            .font(.system(size: 24, weight: .bold))
-                        Text(toolbarSubtitle)
-                            .font(.caption)
+                            .font(.system(size: 22, weight: .semibold))
+                        Text(store.toolbarSubtitle)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: ItemsLayout.regular)
@@ -76,42 +76,60 @@
                     .accessibilityLabel(store.primaryAction.title)
                     .accessibilityIdentifier("items-update")
                 }
-                HStack(spacing: ItemsLayout.regular) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        TextField(
-                            "Search tools…",
-                            text: Binding(
-                                get: { store.selection.query },
-                                set: { query in store.setQuery(query) }
-                            )
-                        )
-                        .textFieldStyle(.plain)
-                    }
-                    .accessibilityLabel("Search tools")
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: 360, minHeight: 34)
-                    .background(Color(nsColor: .controlBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                    }
-                    .accessibilityIdentifier("items-search")
-                    if !store.selection.selectedIDs.isEmpty {
-                        Text("\(store.selection.selectedIDs.count) selected")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Clear selection", action: store.clearSelection)
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Clear item selection")
-                    }
-                    Spacer(minLength: 0)
+                if !store.model.isFirstRun {
+                    searchBar
                 }
             }
-            .padding(ItemsLayout.inset)
+            .padding(.horizontal, ItemsLayout.inset)
+            .padding(.vertical, 16)
+        }
+
+        private var searchBar: some View {
+            HStack(spacing: ItemsLayout.regular) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    TextField(
+                        "Search tools…",
+                        text: Binding(
+                            get: { store.selection.query },
+                            set: { query in store.setQuery(query) }
+                        )
+                    )
+                    .textFieldStyle(.plain)
+                    .accessibilityLabel("Search tools")
+                    if !store.selection.query.isEmpty {
+                        Button {
+                            store.setQuery("")
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .disabled(store.model.isBusy)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: 360, minHeight: 30)
+                .background(Color(nsColor: .controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                }
+                .accessibilityIdentifier("items-search")
+                if !store.selection.selectedIDs.isEmpty {
+                    Text("\(store.selection.selectedIDs.count) selected")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Clear selection", action: store.clearSelection)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Clear item selection")
+                }
+                Spacer(minLength: 0)
+            }
         }
 
         @ViewBuilder
@@ -135,9 +153,11 @@
                         VStack(alignment: .leading, spacing: 3) {
                             Text(progressTitle)
                                 .font(.headline)
-                            Text(progressSubtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if let subtitle = store.progressSubtitle {
+                                Text(subtitle)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Spacer(minLength: 8)
                         if store.supportsStopping && store.model.isUpdating {
@@ -154,13 +174,15 @@
                                 .accessibilityLabel("Retry failed updates")
                         }
                     }
-                    if store.model.progress.totalCount == 0 {
-                        ProgressView()
-                    } else {
-                        ProgressView(
-                            value: Double(store.model.progress.completedCount),
-                            total: Double(store.model.progress.totalCount)
-                        )
+                    if store.model.isUpdating {
+                        if store.model.progress.totalCount == 0 {
+                            ProgressView()
+                        } else {
+                            ProgressView(
+                                value: Double(store.model.progress.completedCount),
+                                total: Double(store.model.progress.totalCount)
+                            )
+                        }
                     }
                 }
                 .padding(16)
@@ -176,59 +198,37 @@
 
         @ViewBuilder
         private var inventory: some View {
-            if store.model.state.allItems.isEmpty && !store.model.isBusy {
+            if store.model.isFirstRun && store.model.isBusy {
+                ProgressView("Loading items…")
+                    .frame(maxWidth: .infinity, minHeight: 180)
+            } else if store.model.isFirstRun {
                 ItemsEmptyState(
                     title: "No tracked items",
-                    message: "Use Scan & Add to find tools you want UpdateBar to track.",
+                    message: "Scan your Mac and choose which tools to track.",
                     symbol: "shippingbox",
                     actionTitle: "Scan & Add",
                     action: store.openScanAndAdd
                 )
             } else {
-                ForEach(ManageItemsSectionKind.allCases, id: \.self) { kind in
-                    if let section = store.sections.first(where: { $0.kind == kind }),
-                        !section.items.isEmpty
-                    {
-                        ItemsStatusSection(store: store, section: section)
-                    }
+                let sections = store.sections.filter { !$0.items.isEmpty }
+                ForEach(sections, id: \.kind) { section in
+                    ItemsStatusSection(store: store, section: section)
                 }
-                if store.sections.allSatisfy(\.items.isEmpty) {
+                if sections.isEmpty {
                     ItemsEmptyState(
-                        title: "No matching items",
-                        message: "No tracked tool matches “\(store.selection.query)”.",
+                        title: "No matching tools",
+                        message: "Try a different name, category, or version.",
                         symbol: "magnifyingglass"
                     )
-                    Button("Clear search") { store.setQuery("") }
-                        .frame(maxWidth: .infinity)
                 }
             }
-        }
-
-        private var toolbarSubtitle: String {
-            let count = store.model.state.allItems.count
-            guard let date = store.model.lastChecked else { return "\(count) tracked tools" }
-            return
-                "\(count) tracked tools · Checked \(date.formatted(.relative(presentation: .named)))"
         }
 
         private var progressTitle: String {
             if store.model.isUpdating {
                 return store.model.activeActionTitle ?? "Updating tools"
             }
-            return "Last update finished"
-        }
-
-        private var progressSubtitle: String {
-            if store.model.isUpdating && store.model.stopRequested {
-                return store.model.stopMessage
-            }
-            let progress = store.model.progress
-            guard progress.totalCount > 0 else {
-                return store.model.activeActionTitle ?? "Update in progress"
-            }
-            let running = progress.inFlightIDs.count
-            return
-                "\(progress.completedCount) of \(progress.totalCount) finished · \(running) running"
+            return "Last update"
         }
     }
 
@@ -283,23 +283,19 @@
         }
 
         private var sectionHeader: some View {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Image(systemName: section.kind.systemImage)
-                        .foregroundStyle(sectionColor)
-                        .accessibilityHidden(true)
-                    Text(section.kind.title)
-                        .font(.title3.weight(.semibold))
-                    Text("\(section.items.count)")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                }
-                Text(section.kind.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: section.kind.systemImage)
+                    .foregroundStyle(sectionColor)
+                    .accessibilityHidden(true)
+                Text(section.kind.title)
+                    .font(.title3.weight(.semibold))
+                Text("\(section.items.count)")
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
             }
+            .help(section.kind.subtitle)
         }
 
         private var compactRows: some View {
@@ -333,16 +329,22 @@
         let item: StatusItem
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 10) {
-                    ItemMonogram(item: item)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).font(.headline).lineLimit(2)
-                        Text(item.category.isEmpty ? "Uncategorized" : item.category)
+            HStack(spacing: 12) {
+                ItemMonogram(item: item)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.name).font(.headline).lineLimit(2)
+                    if !item.category.isEmpty {
+                        Text(item.category)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 4)
+                    Text(store.statusText(for: item))
+                        .font(.system(.callout, design: .monospaced))
+                        .foregroundStyle(store.phase(for: item) == .failed ? .red : .primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 10) {
                     Toggle(
                         "Select \(item.name)",
                         isOn: Binding(
@@ -357,20 +359,15 @@
                         store.selection.contains(item.id)
                             ? "Deselect \(item.name)" : "Select \(item.name)"
                     )
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(store.statusText(for: item))
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(store.phase(for: item) == .failed ? .red : .secondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 8)
                     Button("Details") { store.showDetails(item) }
                         .buttonStyle(.borderless)
+                        .foregroundStyle(Color.accentColor)
                         .accessibilityLabel("Show details for \(item.name)")
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
             .background(
                 store.selection.contains(item.id)
                     ? Color.accentColor.opacity(0.16) : Color(nsColor: .controlBackgroundColor)
@@ -469,9 +466,10 @@
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Review · \(item.name)").font(.title2.weight(.semibold))
-                        Text(item.category.isEmpty ? "Uncategorized" : item.category)
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(item.name).font(.title2.weight(.semibold))
+                        if !item.category.isEmpty {
+                            Text(item.category).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("Done", action: store.closeDetails)
@@ -673,6 +671,29 @@
     }
 
     extension ItemsDashboardStore {
+        var toolbarSubtitle: String {
+            let count = model.state.allItems.count
+            let tracked = count == 1 ? "1 tracked tool" : "\(count) tracked tools"
+            guard let date = model.lastChecked else { return tracked }
+            return "\(tracked) · Checked \(date.formatted(.relative(presentation: .named)))"
+        }
+
+        var progressSubtitle: String? {
+            if model.isUpdating && model.stopRequested { return model.stopMessage }
+            let progress = model.progress
+            guard progress.totalCount > 0 else { return nil }
+            let summary = "\(progress.completedCount) of \(progress.totalCount) finished"
+            if model.isUpdating {
+                return "\(summary) · \(progress.inFlightIDs.count) running"
+            }
+            if progress.succeededIDs.count == progress.totalCount {
+                return progress.totalCount == 1
+                    ? "1 tool updated" : "\(progress.totalCount) tools updated"
+            }
+            let failures = progress.plannedIDs.filter { model.phase(for: $0) == .failed }.count
+            return failures == 0 ? summary : "\(summary) · \(failures) failed"
+        }
+
         fileprivate var isMutationPending: Bool {
             model.state.allItems.contains { isMutationPending(id: $0.id) }
         }

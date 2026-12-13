@@ -169,16 +169,17 @@
             imageView.contentTintColor = .controlAccentColor
             imageView.setAccessibilityElement(false)
 
-            let title = NSTextField(labelWithString: "Updates available")
+            let count = updateQueue.count == 1 ? "1 update" : "\(updateQueue.count) updates"
+            let title = NSTextField(labelWithString: count)
             title.identifier = NSUserInterfaceItemIdentifier("sidebar-updates-title")
             title.font = .systemFont(ofSize: 11, weight: .semibold)
             title.textColor = .labelColor
             title.lineBreakMode = .byTruncatingTail
             title.setAccessibilityElement(false)
 
-            let detail = NSTextField(labelWithString: "\(updateQueue.count) items · Open Items")
+            let detail = NSTextField(labelWithString: "Open Items")
             detail.identifier = NSUserInterfaceItemIdentifier("sidebar-updates-detail")
-            detail.font = .systemFont(ofSize: 10)
+            detail.font = .systemFont(ofSize: 11)
             detail.textColor = .secondaryLabelColor
             detail.lineBreakMode = .byTruncatingTail
             detail.setAccessibilityElement(false)
@@ -194,7 +195,7 @@
             content.translatesAutoresizingMaskIntoConstraints = false
             content.setAccessibilityElement(false)
             button.addSubview(content)
-            button.setAccessibilityLabel("Open Items, \(updateQueue.count) updates available")
+            button.setAccessibilityLabel("Open Items, \(count) available")
             button.setAccessibilityHelp("Shows the Items section without starting an update")
             button.translatesAutoresizingMaskIntoConstraints = false
             queueContainer.addArrangedSubview(button)

@@ -14,7 +14,7 @@
                     .scaledToFit()
                     .frame(width: 88, height: 88)
                 Text("UpdateBar").font(.title.weight(.semibold))
-                Text("Keep your local developer tools up to date, safely and quietly.")
+                Text("Check and update developer tools from your Mac menu bar.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

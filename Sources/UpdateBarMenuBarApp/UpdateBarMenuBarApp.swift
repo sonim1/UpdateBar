@@ -759,7 +759,7 @@
                 isUpdateAction: action?.isUpdate ?? false,
                 isRefreshing: isRefreshing,
                 stopRequested: action?.isStopRequested ?? actionCoordinator.lastUpdateWasStopped,
-                notice: action == nil ? actionCoordinator.lastActionNotice : nil,
+                notice: action == nil ? actionCoordinator.lastItemsNotice : nil,
                 errorMessage: popoverError
             )
             dashboardPanelController?.applyItemsModel(itemsModel)
