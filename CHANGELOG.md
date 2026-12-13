@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.40 - 2026-12-13
+
 ### Changed
 
 - Fit more tools in the Mac dashboard, make search easier to clear, and show one summary when an update finishes.
