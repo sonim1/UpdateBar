@@ -38,8 +38,6 @@ grep -q 'id="how-it-works"' "$home_page"
 grep -q 'class="demo-reel"' "$home_page"
 grep -Fq 'href="#install">Install for Mac' "$home_page"
 grep -Fq 'href="/cli-agents/">Use the CLI' "$home_page"
-grep -Fq 'data-copy-command' "$home_page"
-grep -Fq 'type="button" hidden>Copy command</button>' "$home_page"
 grep -q 'brew install --cask sonim1/tap/updatebar-app' "$home_page"
 grep -q 'macOS 13+' "$home_page"
 grep -q 'Signed &amp; notarized' "$home_page"
@@ -63,6 +61,7 @@ done
 
 ruby -rjson -ruri -rzlib -rdigest -e '
   script_version = Digest::SHA256.file("docs/install-prompt.js").hexdigest[0, 12]
+  css_version = Digest::SHA256.file("docs/landing.css").hexdigest[0, 12]
   titles = []
   descriptions = []
   readme_prompt = File.read("README.md")[/## Install With AI.*?```text\n(.*?)\n```/m, 1]
@@ -80,6 +79,9 @@ ruby -rjson -ruri -rzlib -rdigest -e '
       script == %Q{<script src="/install-prompt.js?v=#{script_version}" defer></script>}
     }
     unless path == "docs/cli-agents/index.html"
+      raise "missing Homebrew copy control: #{path}" unless html.include?("data-copy-command") &&
+        html.include?(%q{type="button" hidden>Copy command</button>})
+      raise "missing schedule default: #{path}" unless html.include?("By default, UpdateBar runs a daily check only.")
       prompt = html[/<pre class="source-command ai-install__prompt"[^>]*><code>(.*?)<\/code><\/pre>/m, 1]
       raise "installation prompt differs from README: #{path}" unless prompt == readme_prompt
       raise "missing progressive copy button: #{path}" unless html.include?(%q{type="button" hidden>Copy prompt</button>})
@@ -104,6 +106,7 @@ ruby -rjson -ruri -rzlib -rdigest -e '
 
   (ARGV + ["docs/404.html"]).each do |path|
     html = File.binread(path)
+    raise "stale stylesheet URL: #{path}" unless html.include?(%Q{href="/landing.css?v=#{css_version}"})
     raise "unexpected executable script: #{path}" if path.end_with?("404.html") && html.match?(/<script\b/i)
     html.scan(/(?:href|src)="([^"]+)"/).flatten.each do |value|
       next if value.match?(%r{\Ahttps?://})
@@ -138,8 +141,9 @@ test "$(grep -c '<url>' docs/sitemap.xml)" = 3
 grep -q '<meta name="robots" content="noindex">' docs/404.html
 grep -q 'Approved commands are not sandboxed.' docs/llms.txt
 
-grep -q 'Update developer tools from your Mac menu bar.' docs/macos/index.html
-grep -q 'A deterministic CLI for developers and AI agents.' docs/cli-agents/index.html
+grep -Fq 'Update developer tools from your Mac menu bar' docs/macos/index.html
+grep -Fq 'updatebar status --json' docs/cli-agents/index.html
+grep -Fq 'updatebar check --json-stream' docs/cli-agents/index.html
 grep -q 'updatebar guide agent' docs/cli-agents/index.html
 grep -q 'updatebar validate recipe.json --json --explain' docs/cli-agents/index.html
 grep -q 'updatebar add --from recipe.json --dry-run --json' docs/cli-agents/index.html
@@ -150,7 +154,6 @@ grep -q 'CLI-only install guide' "$home_page"
 grep -Fq 'https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only' "$home_page"
 grep -q 'Install the CLI' docs/cli-agents/index.html
 grep -Fq 'https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only' docs/cli-agents/index.html
-grep -q 'By default, UpdateBar runs a daily check only.' "$home_page"
 grep -q 'Signed &amp; notarized' docs/macos/index.html
 grep -q 'No telemetry' docs/index.html docs/macos/index.html
 ruby -e '
