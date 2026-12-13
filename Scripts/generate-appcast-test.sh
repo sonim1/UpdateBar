@@ -153,6 +153,7 @@ cat >"$B/file" <<'SH'
 "$OBSERVER" file "$@"
 [[ "${BAD_PLATFORM:-0}" == 0 ]] || { echo "$1: data"; exit 0; }
 echo "$1: Mach-O 64-bit executable arm64"
+printf '%262144s\n' 'additional architectures'
 SH
 cat >"$B/hdiutil" <<'SH'
 #!/usr/bin/env bash
