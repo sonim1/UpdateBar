@@ -136,14 +136,22 @@
                             .accessibilityIdentifier("settings-max-concurrent")
                         }
                         section("UpdateBar app") {
-                            LabeledContent("Current version") {
-                                Text(
-                                    model.build.isEmpty || model.build == "—"
-                                        ? model.version : "\(model.version) (\(model.build))"
-                                )
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Image(nsImage: NSApp.applicationIconImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 32, height: 32)
+                                    .accessibilityHidden(true)
+                                LabeledContent("Current version") {
+                                    Text(
+                                        model.build.isEmpty || model.build == "—"
+                                            ? model.version : "\(model.version) (\(model.build))"
+                                    )
+                                    .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Check for Updates", action: model.onCheckForUpdates)
                             }
-                            Button("Check for Updates", action: model.onCheckForUpdates)
                         }
                     }
                     .padding(20)
