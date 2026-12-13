@@ -83,8 +83,15 @@
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        Text("Settings")
-                            .font(.system(size: 22, weight: .semibold))
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Settings")
+                                .font(.system(size: 22, weight: .semibold))
+                            if !model.isRunning && !model.pendingChanges.isEmpty {
+                                Text(model.statusLabel)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         section("Daily maintenance") {
                             Picker("Action", selection: $model.scheduleMode) {
                                 Text("Off").tag(ScheduleMode.off)
@@ -159,12 +166,9 @@
                 }
                 Divider()
                 HStack(spacing: 8) {
-                    Text(
-                        model.isRunning || model.pendingChanges.isEmpty
-                            ? model.status : model.statusLabel
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    Text(model.status)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button("Reload", action: model.onReload)
                     Button("Save", action: model.onSave)
