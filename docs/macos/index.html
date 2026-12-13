@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="index, follow, max-image-preview:large">
-    <meta name="description" content="A native macOS update dashboard for developer tools. Browse status categories, update selected or all ready tools, and track progress with explicit approval.">
+    <meta name="description" content="Check installed versions on your Mac, approve commands, and update one tool or a batch. Review the results in your menu bar app.">
     <title>UpdateBar for macOS | Update Developer Tools from the Menu Bar</title>
     <link rel="canonical" href="https://updatebar.royjen.com/macos/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="UpdateBar">
     <meta property="og:title" content="UpdateBar for macOS | Update tools from your menu bar">
-    <meta property="og:description" content="A native macOS update dashboard for developer tools. Browse status categories, update selected or all ready tools, and track progress with explicit approval.">
+    <meta property="og:description" content="Check installed versions on your Mac, approve commands, and update one tool or a batch. Review the results in your menu bar app.">
     <meta property="og:url" content="https://updatebar.royjen.com/macos/">
     <meta property="og:image" content="https://updatebar.royjen.com/og-updatebar.png">
     <meta property="og:image:width" content="1200">
@@ -18,11 +18,11 @@
     <meta property="og:image:alt" content="UpdateBar Items dashboard with Ready to update cards and Update all control">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="UpdateBar for macOS | Update tools from your menu bar">
-    <meta name="twitter:description" content="A native macOS update dashboard for developer tools. Browse status categories, update selected or all ready tools, and track progress with explicit approval.">
+    <meta name="twitter:description" content="Check installed versions on your Mac, approve commands, and update one tool or a batch. Review the results in your menu bar app.">
     <meta name="twitter:image" content="https://updatebar.royjen.com/og-updatebar.png">
     <meta name="twitter:image:alt" content="UpdateBar Items dashboard with Ready to update cards and Update all control">
     <link rel="icon" href="/favicon.png">
-    <link rel="stylesheet" href="/landing.css?v=5bac7689b0de">
+    <link rel="stylesheet" href="/landing.css?v=c750676d0b48">
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -60,7 +60,7 @@
             "@id": "https://updatebar.royjen.com/macos/#webpage",
             "url": "https://updatebar.royjen.com/macos/",
             "name": "UpdateBar for macOS | Update Developer Tools from the Menu Bar",
-            "description": "A native macOS update dashboard for developer tools. Browse status categories, update selected or all ready tools, and track progress with explicit approval.",
+            "description": "Check installed versions on your Mac, approve commands, and update one tool or a batch. Review the results in your menu bar app.",
             "about": {
               "@id": "https://updatebar.royjen.com/#software"
             },
@@ -84,14 +84,14 @@
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header shell">
       <a class="brand" href="/" aria-label="UpdateBar home">
-        <img src="/AppIcon-256.png" alt="" width="30" height="30">
+        <img src="/AppIcon-256.png" width="30" height="30" alt="">
         <span>UpdateBar</span>
       </a>
       <nav class="header-nav" aria-label="Primary navigation">
-        <a class="nav-link" aria-current="page" href="/macos/">macOS</a>
+        <a class="nav-link" aria-current="page" href="/macos/">Mac app</a>
         <a class="nav-link" href="/cli-agents/">CLI &amp; agents</a>
         <a class="nav-link nav-link--optional" href="https://github.com/sonim1/UpdateBar">GitHub</a>
-        <a class="button button--small button--secondary" href="#install">Install</a>
+        <a class="button button--small button--secondary" href="#install">Install <span aria-hidden="true">↓</span></a>
       </nav>
     </header>
 
@@ -99,56 +99,29 @@
       <section class="page-hero shell" aria-labelledby="hero-title">
         <div class="hero-copy">
           <p class="eyebrow">UpdateBar for macOS</p>
-          <h1 id="hero-title">Update developer tools from your Mac menu bar.</h1>
-          <p class="hero-lede">See tools grouped by readiness. Select the ones you want, update every eligible tool, and follow progress without leaving the native dashboard.</p>
+          <h1 id="hero-title">Update developer tools from your Mac menu bar</h1>
+          <p class="hero-lede">Start with <strong>Scan &amp; Add</strong> to pick the tools you want to track. Open <strong>Items</strong> to compare versions and see which updates need your approval.</p>
           <div class="hero-actions">
             <a class="button button--primary" href="#install">Install with Homebrew</a>
-            <a class="button button--secondary" href="/cli-agents/">Explore the CLI</a>
+            <a class="text-link" href="#story">See how it works ↓</a>
           </div>
         </div>
         <figure class="product-frame">
           <img src="/demo/overview.webp" alt="Items dashboard showing Ready to update cards and the Update all action" width="1520" height="904" fetchpriority="high" decoding="async">
-          <figcaption>The native Items dashboard, shown with example tools and versions.</figcaption>
+          <figcaption>Items groups tools by status. Versions shown here are examples.</figcaption>
         </figure>
       </section>
 
-      <section class="capability-band shell" aria-label="UpdateBar workflow">
-        <article>
-          <h2>Scan</h2>
-          <p>Discover supported tools without changing your UpdateBar registry.</p>
-        </article>
-        <article>
-          <h2>Review</h2>
-          <p>Compare versions and inspect exact command fields before approval.</p>
-        </article>
-        <article>
-          <h2>Update</h2>
-          <p>Update selected tools, all eligible tools, or visible search results from Items.</p>
-        </article>
-      </section>
-
-      <section class="product-story shell" aria-labelledby="story-title">
+      <section class="product-story shell" id="story" aria-labelledby="story-title">
         <div class="section-heading">
-          <h2 id="story-title">Keep update state visible.</h2>
-          <p>UpdateBar puts discovery, approval, progress, and history in one native surface without hiding what runs.</p>
+          <h2 id="story-title">Choosing what to update</h2>
+          <p>Items puts <strong>Ready to update</strong> first. Check <strong>Needs review</strong> for commands awaiting approval and <strong>Needs attention</strong> for problems. You can collapse <strong>Up to date</strong> and <strong>Paused</strong>.</p>
         </div>
         <div class="story-list">
-          <article class="story-row story-row--wide">
-            <div class="story-copy">
-              <p class="panel-label">Organize</p>
-              <h3>Know what is ready. See what needs you.</h3>
-              <p>Items groups tools into Ready to update, Needs review, Needs attention, Up to date, and Paused. Update-ready tools stay easy to find while current and paused tools can stay collapsed.</p>
-            </div>
-            <figure class="story-media">
-              <img src="/demo/overview.webp" alt="Ready to update section with selectable tool cards" width="1520" height="904" loading="lazy" decoding="async">
-            </figure>
-          </article>
-
           <article class="story-row">
             <div class="story-copy">
-              <p class="panel-label">Choose</p>
-              <h3>Update all. Or just the tools you choose.</h3>
-              <p>Select ready cards for Update selected. Search narrows the action to Update visible and clears the previous selection. Tools that need command approval remain in Needs review until you approve them.</p>
+              <h3>Narrow a batch with search</h3>
+              <p>Check individual tools and choose <strong>Update selected</strong>, or use <strong>Update all</strong> for every eligible tool. Searching clears your selection and switches the action to <strong>Update visible</strong>.</p>
             </div>
             <figure class="story-media">
               <img src="/demo/approval.webp" alt="A selected Git card running with the Update selected action" width="1520" height="904" loading="lazy" decoding="async">
@@ -157,109 +130,97 @@
 
           <article class="story-row story-row--reverse">
             <div class="story-copy">
-              <p class="panel-label">Update</p>
-              <h3>Follow the batch through to the result.</h3>
-              <p>See queued, running, and finished updates. Stop after the current work finishes or retry failed items without rerunning the whole batch. Recorded outcomes remain available in Logs.</p>
+              <h3>Retry just the failures</h3>
+              <p>Watch updates as they run or stop the batch after the current work finishes. If a tool fails, retry it without repeating successful updates. You can look up past results in <strong>Logs</strong>.</p>
             </div>
             <figure class="story-media">
-              <img src="/demo/history.webp" alt="Completed batch showing two of two items finished and zero running" width="1520" height="904" loading="lazy" decoding="async">
+              <img src="/demo/history.webp" alt="Completed batch showing results for two tools" width="1520" height="904" loading="lazy" decoding="async">
             </figure>
           </article>
         </div>
       </section>
 
-      <section class="boundary-panel shell" aria-labelledby="boundary-title">
-        <div class="trust-mark" aria-hidden="true">✓</div>
-        <div>
-          <h2 id="boundary-title">Commands run only after explicit approval.</h2>
-          <p>Imported and discovered command fields stay gated by exact fingerprints. Approved commands are not sandboxed and still run with your user privileges.</p>
-        </div>
-        <a class="text-link" href="https://github.com/sonim1/UpdateBar/blob/main/docs/security.md">Read the security model</a>
-      </section>
-
-      <section class="requirements-section shell" aria-labelledby="requirements-title">
+      <section class="faq-section shell" aria-labelledby="faq-title">
         <div class="section-heading">
-          <h2 id="requirements-title">What the macOS app includes</h2>
+          <h2 id="faq-title">About the Mac app</h2>
+          <p>No telemetry. Your list of tools and update history stay on your Mac.</p>
         </div>
-        <div class="requirements-grid">
-          <article class="info-panel">
-            <h3>Requirements and distribution</h3>
-            <ul class="fact-list">
-              <li>macOS 13+</li>
-              <li>Apple Silicon release assets</li>
-              <li>Signed &amp; notarized</li>
-              <li>Bundled <code>updatebar</code> CLI</li>
-              <li>No telemetry</li>
-              <li>Homebrew cask installation</li>
-            </ul>
-          </article>
-          <article class="info-panel">
-            <h3>Common questions</h3>
-            <div class="faq-list">
-              <details>
-                <summary>Does the app update tools automatically?</summary>
-                <p>No. Update commands require exact approval and an explicit update action.</p>
-              </details>
-              <details>
-                <summary>Does the cask include the CLI?</summary>
-                <p>Yes. The cask installs the app and links its bundled CLI onto your Homebrew path.</p>
-              </details>
-              <details>
-                <summary>Can I remove UpdateBar without deleting its data?</summary>
-                <p>Yes. Uninstalling the cask does not automatically remove your local registry and logs.</p>
-              </details>
-            </div>
-          </article>
+        <div class="faq-list">
+          <details>
+            <summary>Does the app update tools automatically?</summary>
+            <p>By default, UpdateBar runs a daily check only. In Settings, you can change the time, turn checks off, or schedule updates for approved tools.</p>
+          </details>
+          <details>
+            <summary>What happens when I approve a command?</summary>
+            <p>The command can run with your user privileges, outside a sandbox. Changing the command or its working directory requires your approval again. <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/security.md">Read the security model</a>.</p>
+          </details>
+          <details>
+            <summary>Does the cask include the CLI?</summary>
+            <p>Yes. The cask installs the app and links its bundled CLI onto your Homebrew path.</p>
+          </details>
+          <details>
+            <summary>Can I remove UpdateBar without deleting its data?</summary>
+            <p>Yes. Uninstalling the cask does not automatically remove your local registry and logs.</p>
+          </details>
         </div>
       </section>
 
-      <section class="subpage-cta subpage-cta--ai shell" id="install" aria-labelledby="install-title">
-        <div>
-          <h2 id="install-title">Install the app and bundled CLI.</h2>
-          <p>Use the signed Homebrew cask on an Apple Silicon Mac for the normal macOS setup.</p>
-        </div>
-        <div class="install-stack">
-          <div class="source-command" role="group" aria-label="Homebrew install command" tabindex="0">
-            <span class="source-command__prompt" aria-hidden="true">$</span>
-            <code>brew install --cask sonim1/tap/updatebar-app</code>
+      <section class="source-cta shell" id="install" aria-labelledby="install-title">
+        <div class="source-cta__inner">
+          <div>
+            <h2 id="install-title">Install UpdateBar for Mac</h2>
+            <p>Homebrew installs the menu bar app and the <code>updatebar</code> CLI together.</p>
+            <p class="install-trust">Signed &amp; notarized · No account required</p>
           </div>
-          <details class="ai-install">
-            <summary>Install with AI</summary>
-            <p>Paste this prompt into a coding agent with terminal access.</p>
-            <pre class="source-command ai-install__prompt" role="group" tabindex="0" aria-label="AI installation prompt"><code>Install UpdateBar on this machine using the official instructions:
+          <div class="install-options">
+            <div class="install-option" data-copy-command>
+              <span class="install-option__label">Homebrew for Apple Silicon · macOS 13+</span>
+              <div class="source-command" role="group" aria-label="Homebrew install command" tabindex="0">
+                <span class="source-command__prompt" aria-hidden="true">$</span>
+                <code>brew install --cask sonim1/tap/updatebar-app</code>
+              </div>
+              <div class="command-actions">
+                <button class="button button--small button--secondary" type="button" hidden>Copy command</button>
+                <span role="status"></span>
+              </div>
+            </div>
+            <details class="ai-install">
+              <summary>Install with a coding agent</summary>
+              <p>Paste this prompt into a coding agent with terminal access.</p>
+              <pre class="source-command ai-install__prompt" role="group" tabindex="0" aria-label="AI installation prompt"><code>Install UpdateBar on this machine using the official instructions:
 https://raw.githubusercontent.com/sonim1/UpdateBar/main/docs/install.md
 
 Check the OS, architecture, and existing installation first. On supported Macs, prefer the app with its bundled CLI; use the CLI-only path on Linux. If this machine is unsupported, explain the options before proceeding.
 
 Preserve existing configuration. Verify installation with updatebar --version and updatebar doctor. Report the results and any steps that still need my input. Do not approve recipes or update tracked tools.</code></pre>
-            <div class="ai-install__actions">
-              <button class="button button--small button--secondary" type="button" hidden>Copy prompt</button>
-              <span role="status" aria-live="polite"></span>
+              <div class="ai-install__actions">
+                <button class="button button--small button--secondary" type="button" hidden>Copy prompt</button>
+                <span role="status" aria-live="polite"></span>
+              </div>
+            </details>
+            <div class="install-links">
+              <a href="https://github.com/sonim1/UpdateBar/releases/latest">Download a DMG from GitHub ↗</a>
+              <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/install.md#homebrew-cli-only">CLI-only install guide</a>
             </div>
-          </details>
-          <div class="inline-links">
-            <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/install.md">Installation guide</a>
-            <a href="https://github.com/sonim1/UpdateBar/releases/latest">Latest release</a>
           </div>
         </div>
       </section>
     </main>
 
     <footer class="site-footer shell">
-      <div class="footer-brand">
-        <a class="brand brand--footer" href="/">
-          <img src="/AppIcon-256.png" alt="" width="30" height="30">
-          <span>UpdateBar</span>
-        </a>
-        <p>A native update surface with an explicit command boundary.</p>
-      </div>
+      <a class="brand brand--footer" href="/">
+        <img src="/AppIcon-256.png" width="30" height="30" alt="">
+        <span>UpdateBar</span>
+      </a>
       <nav aria-label="Footer navigation">
         <a href="https://royjen.com/">By Royjen</a>
-        <a href="https://royjen.com/privacy/">Website privacy</a>
-        <a href="/">Home</a>
+        <a href="https://royjen.com/privacy/">Privacy</a>
+        <a href="/macos/">Mac app</a>
         <a href="/cli-agents/">CLI &amp; agents</a>
-        <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/menu-bar.md">Menu bar docs</a>
         <a href="https://github.com/sonim1/UpdateBar">GitHub</a>
+        <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/install.md">Install</a>
+        <a href="https://github.com/sonim1/UpdateBar/blob/main/docs/security.md">Security</a>
+        <a href="https://github.com/sonim1/UpdateBar#documentation">Docs</a>
       </nav>
     </footer>
   </body>
